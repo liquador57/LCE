@@ -24,6 +24,7 @@ function handlers(): A11yHandlers {
     select: vi.fn(),
     up: vi.fn(),
     search: vi.fn(),
+    explore: vi.fn(),
   };
 }
 
@@ -63,6 +64,33 @@ describe("buildOverviewItems", () => {
     expect(last?.label).toMatch(/more/);
     last?.action();
     expect(h.search).toHaveBeenCalled();
+  });
+});
+
+describe("buildOverviewItems with fog", () => {
+  const entrance = dungeon.rooms.find((r) => r.kind === "entrance") as Room;
+  const neighbours = dungeon.corridors.filter((c) => c.from === entrance.id || c.to === entrance.id).map((c) => (c.from === entrance.id ? c.to : c.from));
+
+  test("lists explored rooms plus rooms one corridor away, the latter as unexplored passages", () => {
+    const explored = new Set([entrance.id]);
+    const h = handlers();
+    const items = buildOverviewItems(dungeon, "sample-repo", h, explored);
+    expect(items).toHaveLength(1 + new Set(neighbours).size);
+    expect(items.some((i) => i.label.startsWith("Enter sample-repo ("))).toBe(true);
+    const passages = items.filter((i) => i.label.startsWith("Unexplored passage to "));
+    expect(passages).toHaveLength(new Set(neighbours).size);
+    passages[0]?.action();
+    expect(h.explore).toHaveBeenCalledWith(neighbours[0]);
+    expect(h.goRoom).not.toHaveBeenCalled();
+  });
+  test("a passage is named after the folder's last segment", () => {
+    const target = dungeon.rooms.find((r) => r.id === neighbours[0]) as Room;
+    const items = buildOverviewItems(dungeon, "sample-repo", handlers(), new Set([entrance.id]));
+    const base = (target.folders[0] ?? target.id).split("/").pop();
+    expect(items.some((i) => i.label === `Unexplored passage to ${base}`)).toBe(true);
+  });
+  test("without fog every room is listed", () => {
+    expect(buildOverviewItems(dungeon, "sample-repo", handlers(), null)).toHaveLength(dungeon.rooms.length);
   });
 });
 

@@ -70,6 +70,13 @@ export class Renderer {
     this.dirty = true;
   }
 
+  /** Swaps the entities and labels without touching the tile chunks (cheap; used when fog hides or reveals rooms). */
+  setOverlays(entities: Entity[], labels: Label[]): void {
+    this.entities = entities;
+    this.labels = labels;
+    this.dirty = true;
+  }
+
   setPlayer(x: number, y: number): void {
     this.player = { x, y };
     this.dirty = true;

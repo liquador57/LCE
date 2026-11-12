@@ -364,7 +364,12 @@ describe("keyCommand", () => {
     expect(keyCommand("m")).toEqual({ type: "toggle", what: "minimap" });
   });
 
+  test("F toggles the fog of war", () => {
+    expect(keyCommand("f")).toEqual({ type: "toggle", what: "fog" });
+    expect(keyCommand("F")).toEqual({ type: "toggle", what: "fog" });
+  });
+
   test("reserved and unknown keys map to nothing", () => {
-    for (const k of ["f", "?", "x", "Tab", "Shift"]) expect(keyCommand(k)).toBeNull();
+    for (const k of ["?", "x", "Tab", "Shift"]) expect(keyCommand(k)).toBeNull();
   });
 });

@@ -21,6 +21,7 @@ import {
   type Level,
   type StepResult,
 } from "./explorer";
+import { Explored, filterByExplored, mountFogControls, revealMask } from "./fog";
 import { LoadGate } from "./loadGate";
 import { mountLinkTools, type LinkTools } from "./share";
 import { MINIMAP_SIZE, mountPanels } from "./panels";
@@ -47,6 +48,9 @@ function startOver(): void {
   location.reload();
 }
 
+/** Fog of war settings from main.ts: where progress is saved, whether fog starts on, and who to tell when it is toggled (so the link follows). */
+export type FogOptions = { key: string; enabled: boolean; onToggle(on: boolean): void };
+
 /** What the panels need to know about the level a SceneView shows (the view itself holds only drawing data). */
 type ViewData =
   | { kind: "overview" }
@@ -70,6 +74,8 @@ export function showExplorer(
   signals: FeaturesData = { features: {}, notes: [] },
   /** Seed controls and the Share button; omitted when only the map is needed. */
   link?: Omit<LinkTools, "say">,
+  /** Fog of war; omitted = progress is tracked in memory only and fog starts off. */
+  fogOpts?: FogOptions,
 ): () => void {
   const canvas = document.createElement("canvas");
   canvas.className = "map-canvas";
@@ -90,6 +96,18 @@ export function showExplorer(
   panels.setLegend(LEGEND_ENTRIES);
   const say = (text: string): void => panels.say(text);
   if (link) mountLinkTools(panels.toolbar, { ...link, say });
+
+  // ---- fog of war: which overview rooms are explored, and what the fog hides ------------------
+  // Progress is tracked even while fog is off, so switching it on shows what you have already seen.
+  const explored = new Explored(fogOpts?.key ?? "", fogOpts ? undefined : null);
+  let fogOn = fogOpts?.enabled ?? false;
+  const entranceRoom = dungeon.rooms.find((r) => r.kind === "entrance");
+  if (entranceRoom) explored.add(entranceRoom.id); // you start in the entrance
+  const fogControls = fogOpts
+    ? mountFogControls(panels.toolbar, fogOn, { onToggle: () => setFog(!fogOn), onReset: () => resetExploration() })
+    : null;
+  let fogMask: Uint8Array | null = null; // non-null only while fog is on and the overview is on screen
+  let fogStamp: string | null = null; // what the mask was built from; null forces a rebuild
 
   // ---- what the panels show for the level on screen -----------------------------------------
   const roomTarget = (room: Room): DetailsTarget => {
@@ -135,12 +153,16 @@ export function showExplorer(
 
   const a11yHandlers: A11yHandlers = {
     goRoom: (roomId) => runGated(() => enterRoom(roomId)),
+    explore: (roomId) => exploreRoom(roomId),
     openFile: (path) => runGated(() => enterFile(path)),
     openCode,
     select: (path) => select(path),
     up: () => dispatch({ type: "up" }),
     search: () => void openSearchOverlay(),
   };
+
+  /** The overview's place list; with fog on it holds only explored rooms and the passages next to them. */
+  const overviewItems = (): A11yItem[] => buildOverviewItems(dungeon, repoName, a11yHandlers, fogOn ? explored : null);
 
   /** Rebuilds breadcrumb, places list, details and code view for the level on screen. */
   const refreshPanels = (): void => {
@@ -149,7 +171,7 @@ export function showExplorer(
     const data = currentData();
     let items: A11yItem[];
     if (data.kind === "overview") {
-      items = buildOverviewItems(dungeon, repoName, a11yHandlers);
+      items = overviewItems();
       const entrance = dungeon.rooms.find((r) => r.kind === "entrance");
       if (entrance) panels.showDetails(roomTarget(entrance), roomRows(entrance));
       panels.clearCode();
@@ -172,6 +194,8 @@ export function showExplorer(
   const present = (): void => {
     const v = current();
     renderer.setScene(v.grid, v.entities, v.labels);
+    fogStamp = null; // a new scene: the fog and the room overlays must be applied to it again
+    syncFog();
     renderer.camera.zoom = zoomOf.get(v) ?? 1;
     renderer.setPlayer(state.player.x, state.player.y);
     renderer.camera.centerOn(state.player.x + 0.5, state.player.y + 0.5);
@@ -205,6 +229,8 @@ export function showExplorer(
       if (recenter) follow();
       else renderer.invalidate();
     }
+    if (current() === overview) exploreHere();
+    syncFog();
   };
 
   /** Goes DOWN one level with data the worker just produced. */
@@ -214,8 +240,77 @@ export function showExplorer(
     state = enterLevel(state, level, view.grid, view.spawn);
     views.push(view);
     viewData.set(view, data);
+    if (level.kind !== "overview") markExplored(level.roomId); // being inside a room (or one of its files) explores it
     present();
   };
+
+  // ---- fog helpers ----------------------------------------------------------------------------
+  const updatePercent = (): void => fogControls?.setPercent(explored.percent(dungeon.rooms.length, (id) => roomById.has(id)));
+  updatePercent();
+
+  /** Rebuilds the fog mask and the visible entities / labels when the explored set or the player cell changed. */
+  function syncFog(): void {
+    const onOverview = current() === overview;
+    const wantFog = fogOn && onOverview;
+    const stamp = wantFog ? `${explored.revision}|${state.player.x},${state.player.y}` : "";
+    if (stamp === fogStamp) return;
+    fogStamp = stamp;
+    if (!wantFog) {
+      fogMask = null;
+      renderer.setFog(null);
+      if (onOverview) renderer.setOverlays(overview.entities, overview.labels);
+      return;
+    }
+    fogMask = revealMask(overview.grid, explored, state.player, undefined, dungeon);
+    renderer.setFog(fogMask);
+    // Glyphs and names of rooms you have not been to would give them away.
+    renderer.setOverlays(
+      filterByExplored(overview.entities, overview.grid, dungeon.rooms, explored),
+      filterByExplored(overview.labels, overview.grid, dungeon.rooms, explored),
+    );
+  }
+
+  /** Marks an overview room explored (ids from another layout are ignored) and refreshes what shows it. */
+  function markExplored(roomId: string): void {
+    if (!roomById.has(roomId) || !explored.add(roomId)) return;
+    updatePercent();
+    syncFog();
+    if (fogOn && current() === overview) panels.setA11yList(overviewItems()); // new passages may have opened
+  }
+
+  /** Walking (or being sent) onto the overview: the room under the player is now explored. */
+  function exploreHere(): void {
+    const here = overview.lookup.roomAt(state.player.x, state.player.y);
+    if (here) markExplored(here.roomId);
+  }
+
+  /** An "Unexplored passage" button: explore the room and put the player in its middle. */
+  function exploreRoom(roomId: string): void {
+    const room = roomById.get(roomId);
+    if (!room || current() !== overview) return;
+    markExplored(roomId);
+    dispatch({ type: "click", x: room.rect.x + Math.floor(room.rect.w / 2), y: room.rect.y + Math.floor(room.rect.h / 2) });
+  }
+
+  function setFog(on: boolean): void {
+    fogOn = on;
+    fogControls?.setEnabled(on);
+    fogOpts?.onToggle(on); // updates the link's fog= value
+    fogStamp = null;
+    syncFog();
+    if (current() === overview) panels.setA11yList(overviewItems());
+    say(on ? "Fog of war on" : "Fog of war off");
+  }
+
+  function resetExploration(): void {
+    explored.reset();
+    if (entranceRoom) explored.add(entranceRoom.id);
+    updatePercent();
+    fogStamp = null;
+    syncFog();
+    if (current() === overview) panels.setA11yList(overviewItems());
+    say("Exploration reset");
+  }
 
   // Only one level load runs at a time; input is ignored while it does (see loadGate.ts).
   const gate = new LoadGate();
@@ -330,6 +425,7 @@ export function showExplorer(
     const folder = isDir ? path : dirname(path);
     const room = dungeon.rooms.find((r) => r.folders.includes(folder));
     if (!room) return say(`No room found for ${path}`);
+    markExplored(room.id); // search is global, and using it explores its target
     const ran = await gate
       .run(async () => {
         // Load everything first so a failure leaves the explorer where it was.
@@ -415,16 +511,16 @@ export function showExplorer(
 
   // ---- minimap: redraw when anything it shows changed; a click centers the camera there ------
   let minimapShown = true;
-  let lastMini: { view: SceneView; px: number; py: number; cx: number; cy: number; zoom: number; w: number; h: number } | null = null;
+  let lastMini: { view: SceneView; fog: Uint8Array | null; px: number; py: number; cx: number; cy: number; zoom: number; w: number; h: number } | null = null;
   const miniCtx = panels.minimapCanvas.getContext("2d");
   const updateMinimap = (): void => {
     if (!minimapShown || !miniCtx) return;
     const v = current();
     const cam = renderer.camera;
     const m = lastMini;
-    if (m && m.view === v && m.px === state.player.x && m.py === state.player.y && m.cx === cam.x && m.cy === cam.y && m.zoom === cam.zoom && m.w === cam.viewW && m.h === cam.viewH) return;
-    lastMini = { view: v, px: state.player.x, py: state.player.y, cx: cam.x, cy: cam.y, zoom: cam.zoom, w: cam.viewW, h: cam.viewH };
-    drawMinimap(miniCtx, v.grid, state.player, null, { x: cam.x, y: cam.y, w: cam.viewW / cam.scale, h: cam.viewH / cam.scale });
+    if (m && m.view === v && m.fog === fogMask && m.px === state.player.x && m.py === state.player.y && m.cx === cam.x && m.cy === cam.y && m.zoom === cam.zoom && m.w === cam.viewW && m.h === cam.viewH) return;
+    lastMini = { view: v, fog: fogMask, px: state.player.x, py: state.player.y, cx: cam.x, cy: cam.y, zoom: cam.zoom, w: cam.viewW, h: cam.viewH };
+    drawMinimap(miniCtx, v.grid, state.player, fogMask, { x: cam.x, y: cam.y, w: cam.viewW / cam.scale, h: cam.viewH / cam.scale });
   };
   const onMiniClick = (e: MouseEvent): void => {
     const r = panels.minimapCanvas.getBoundingClientRect();
@@ -486,6 +582,7 @@ export function showExplorer(
       case "toggle":
         if (e.repeat) return;
         if (cmd.what === "legend") panels.toggleLegend();
+        else if (cmd.what === "fog") setFog(!fogOn);
         else {
           minimapShown = !minimapShown;
           panels.toggleMinimap();
@@ -512,6 +609,8 @@ export function showExplorer(
   };
   window.addEventListener("keydown", onKey);
   window.addEventListener("keyup", onKeyUp);
+  const saveProgress = (): void => explored.flush();
+  window.addEventListener("pagehide", saveProgress); // the debounce may not have fired yet
   window.addEventListener("blur", stopHolding); // a key released in another window never reports keyup
 
   // The render loop: the browser calls us before each repaint; frame() skips work when nothing changed.
@@ -530,6 +629,8 @@ export function showExplorer(
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("blur", stopHolding);
+    window.removeEventListener("pagehide", saveProgress);
+    explored.flush();
     canvas.removeEventListener("pointerdown", onDown);
     canvas.removeEventListener("pointermove", onMove);
     canvas.removeEventListener("pointerup", onUp);

@@ -15,8 +15,8 @@ const MAX_SEED_LENGTH = 200; // same limit decodeLink enforces, so a typed seed 
 export type LinkTools = {
   /** The seed the dungeon on screen was generated with. */
   seed: string;
-  /** The full link to copy, or null when the source is a local folder (it cannot be linked). */
-  shareUrl: string | null;
+  /** The full link to copy right now (it changes with the fog toggle), or null when the source is a local folder (it cannot be linked). */
+  shareUrl(): string | null;
   /** Called with the new seed (typed or rerolled); the app regenerates the dungeon. */
   onSeed(seed: string): void;
   /** Status-line / screen-reader message. */
@@ -94,7 +94,7 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
 
   const share = button("tool-btn", "Share", () => {
     if (!popover.hidden) return hide();
-    const url = tools.shareUrl;
+    const url = tools.shareUrl();
     if (url === null) {
       open(LOCAL_SHARE_TEXT, { exportButton: true });
       tools.say(LOCAL_SHARE_TEXT);

@@ -7,6 +7,7 @@ import { bootPlan, defaultSeed, encodeLink, type LinkState } from "./link/link";
 import type { SourceRef } from "./core/types";
 import { LOCAL_LINK_NOTE, mountHome } from "./ui/home";
 import { showExplorer } from "./ui/app";
+import { explorationKey } from "./ui/fog";
 import { OLD_GENERATOR_NOTICE, showNotice } from "./ui/share";
 import { WorkerClient, WorkerError, type LoadSource } from "./worker/client";
 import type { FeaturesData } from "./worker/protocol";
@@ -70,8 +71,16 @@ if (app) {
     history.replaceState(null, "", encodeLink(linkStateOf(l.source, l.settings)));
     disposeExplorer = showExplorer(root, client, dungeon, l.name, l.signals, {
       seed: l.settings.seed,
-      shareUrl: l.source.kind === "github" ? location.href : null, // a local folder cannot be put in a link
+      shareUrl: () => (l.source.kind === "github" ? location.href : null), // a local folder cannot be put in a link
       onSeed: (seed) => void reseed(seed),
+    }, {
+      key: explorationKey(l.source, l.settings.seed), // progress is kept per repo (commit) and seed
+      enabled: l.settings.fog,
+      onToggle: (fog) => {
+        if (!loaded) return;
+        loaded = { ...loaded, settings: { ...loaded.settings, fog } };
+        history.replaceState(null, "", encodeLink(linkStateOf(loaded.source, loaded.settings)));
+      },
     });
   }
 

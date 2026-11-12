@@ -569,3 +569,22 @@ body.dragging #app {
     width: 6rem;
   }
 }
+
+/* Fog of war controls in the top bar */
+.fog-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #c9bba6;
+  font-size: 0.85rem;
+}
+.fog-controls [hidden] {
+  display: none;
+}
+.fog-toggle[aria-pressed="true"] {
+  background: #f2c866;
+  color: #1b1712;
+}
+.fog-percent {
+  white-space: nowrap;
+}

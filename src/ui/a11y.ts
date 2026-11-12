@@ -2,6 +2,7 @@
 // walking and clicking do, so the dungeon can be used without seeing the canvas. This file only
 // builds the labels and wires them to callbacks (pure, unit tested); panels.ts draws the buttons.
 
+import { basename } from "../core/paths";
 import type { Dungeon } from "../core/types";
 import type { FileChamber, RoomInterior } from "../generator/interior";
 
@@ -18,6 +19,8 @@ export type A11yHandlers = {
   select(path: string): void;
   up(): void;
   search(): void;
+  /** Walk to an overview room that has not been explored yet (fog of war). */
+  explore(roomId: string): void;
 };
 
 /** Long lists are cut here; the last button points at search instead. */
@@ -32,18 +35,43 @@ function capped(items: A11yItem[], what: string, h: A11yHandlers): A11yItem[] {
   return [...items.slice(0, MAX_ITEMS), { label: `${hidden} more ${what}: search to find them (/)`, action: () => h.search() }];
 }
 
-export function buildOverviewItems(dungeon: Dungeon, repoName: string, h: A11yHandlers): A11yItem[] {
-  const items = dungeon.rooms.map((room): A11yItem => {
+/**
+ * The overview list. With fog on (`explored` given) it lists the explored rooms, plus the rooms one
+ * corridor away from them as "Unexplored passage to <name>" (using one walks there and explores it).
+ * Everything else stays out of the list, as it stays out of sight on the map; search still finds it.
+ */
+export function buildOverviewItems(
+  dungeon: Dungeon,
+  repoName: string,
+  h: A11yHandlers,
+  explored?: { has(id: string): boolean } | null,
+): A11yItem[] {
+  const passages = new Set<string>(); // ids of unexplored rooms next to an explored one
+  if (explored) {
+    for (const c of dungeon.corridors) {
+      if (explored.has(c.from) && !explored.has(c.to)) passages.add(c.to);
+      if (explored.has(c.to) && !explored.has(c.from)) passages.add(c.from);
+    }
+  }
+  const items: A11yItem[] = [];
+  for (const room of dungeon.rooms) {
     const folder = room.folders[0] ?? room.id;
+    if (explored && !explored.has(room.id)) {
+      if (passages.has(room.id)) {
+        items.push({ label: `Unexplored passage to ${basename(folder)}`, action: () => h.explore(room.id) });
+      }
+      continue;
+    }
     if (room.kind === "labyrinth") {
-      return {
+      items.push({
         label: `Inspect ${folder} (sealed labyrinth, ${plural(room.fileCount, "file")})`,
         action: () => h.select(folder),
-      };
+      });
+      continue;
     }
     const name = room.kind === "entrance" ? repoName : folder;
-    return { label: `Enter ${name} (${plural(room.fileCount, "file")})`, action: () => h.goRoom(room.id) };
-  });
+    items.push({ label: `Enter ${name} (${plural(room.fileCount, "file")})`, action: () => h.goRoom(room.id) });
+  }
   return capped(items, "rooms", h);
 }
 
