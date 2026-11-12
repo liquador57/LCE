@@ -7,7 +7,7 @@
 
 import { deriveRng } from "../core/rng";
 import { comparePaths } from "../core/paths";
-import type { FileNode, Rect, Room } from "../core/types";
+import type { FileNode, Layout, Rect, Room } from "../core/types";
 import type { FileScan, TodoTag } from "../scanner/contentScan";
 import type { OutlineSymbol, SymbolKind } from "../outline/outline";
 
@@ -44,13 +44,19 @@ export type RoomInterior = {
  *      2###
  *
  * A row is skipped entirely when empty, so a room with one file has a chamber only on top.
+ *
+ * Layouts (spec-layouts.md section 6): "procedural" orders chambers by size and lets the
+ * seed pick which row gets chamber #1; the direct layouts ("down", "right") order chambers
+ * by path and always start on top, so the same folder always looks the same.
  */
 export function generateRoomInterior(
   room: Room,
   files: readonly FileNode[],
   childRoomIds: readonly string[],
   seed: string,
+  layout: Layout = "procedural",
 ): RoomInterior {
+  const direct = layout !== "procedural";
   const rng = deriveRng(seed, "interior:" + room.id);
 
   // Largest files first (ties by path) get chambers; copy so the caller's array is untouched.
@@ -58,13 +64,14 @@ export function generateRoomInterior(
     .filter((f) => f.type !== "dir")
     .sort((a, b) => b.size - a.size || comparePaths(a.path, b.path));
   const chosen = bySize.slice(0, MAX_CHAMBERS);
+  if (direct) chosen.sort((a, b) => comparePaths(a.path, b.path));
   const shelf = bySize
     .slice(MAX_CHAMBERS)
     .map((f) => f.path)
     .sort(comparePaths);
 
   // Seeded choice of which side gets chamber #1, so different rooms are not all lopsided alike.
-  const firstOnTop = rng.next() < 0.5;
+  const firstOnTop = direct || rng.next() < 0.5;
 
   // Pass 1: pack each row left to right and note the tallest chamber in each row.
   const sides = chosen.map((f) => clamp(3, 7, 3 + Math.floor(Math.log2(1 + f.size / 1024))));
@@ -134,6 +141,10 @@ export type FileChamber = {
  *    top-left, then inner rings. Symbols beyond the available cells are dropped.
  *  - traps: TODOs in line order on randomly shuffled remaining cells; extras beyond
  *    the free cells are dropped (the earliest lines are kept).
+ * Direct layouts ("down", "right") use a tidy reading order instead, with no randomness:
+ * the middle floor row first, then every second row below it, then every second row above
+ * it, then the rows in between; each row left to right. Chests take that order in line
+ * order, and traps continue it in line order after the last chest.
  */
 export function generateFileChamber(
   path: string,
@@ -141,6 +152,7 @@ export function generateFileChamber(
   symbols: readonly OutlineSymbol[],
   todos: FileScan["todos"],
   seed: string,
+  layout: Layout = "procedural",
 ): FileChamber {
   const rng = deriveRng(seed, "chamber:" + path);
   const f = clamp(5, 21, 5 + Math.floor(Math.sqrt(lines / 10)));
@@ -160,7 +172,32 @@ export function generateFileChamber(
       for (let y = hi - 1; y > lo; y--) walk.push({ x: lo, y }); // left, upward
     }
   }
-  const free = walk.filter((c) => !(c.x === lectern.x && c.y === lectern.y));
+  const notLectern = (c: { x: number; y: number }): boolean =>
+    !(c.x === lectern.x && c.y === lectern.y);
+  const free = walk.filter(notLectern);
+  if (layout !== "procedural") {
+    const mid = (f + 1) >> 1;
+    const rows: number[] = [];
+    for (let y = mid; y <= f; y += 2) rows.push(y);
+    for (let y = mid - 2; y >= 1; y -= 2) rows.push(y);
+    for (let y = 1; y <= f; y++) if (!rows.includes(y)) rows.push(y);
+    const order = rows.flatMap((y) => Array.from({ length: f }, (_, i) => ({ x: i + 1, y })));
+    const cells = order.filter(notLectern);
+    const sorted = [...symbols].sort((a, b) => a.line - b.line);
+    const chests = sorted.slice(0, cells.length).map((s, i) => {
+      const c = cells[i] as { x: number; y: number };
+      return { name: s.name, kind: s.kind, line: s.line, x: c.x, y: c.y };
+    });
+    const rest = cells.slice(chests.length);
+    const traps = [...todos]
+      .sort((a, b) => a.line - b.line)
+      .slice(0, rest.length)
+      .map((t, i) => {
+        const c = rest[i] as { x: number; y: number };
+        return { line: t.line, tag: t.tag, x: c.x, y: c.y };
+      });
+    return { path, size: { w: side, h: side }, chests, traps, lectern, door };
+  }
 
   const sortedSyms = [...symbols].sort((a, b) => a.line - b.line); // stable: equal lines keep input order
   const chests = sortedSyms.slice(0, free.length).map((s, i) => ({

@@ -8,6 +8,7 @@ import { comparePaths } from "../../src/core/paths";
 import { fixtureEntries } from "../helpers/fixture";
 import { renderDungeonAscii } from "../helpers/ascii";
 import { bestOfMs } from "../helpers/timing";
+import { checkInterior } from "../helpers/invariants";
 
 const room = (over: Partial<Room> = {}): Room => ({
   id: "src",
@@ -182,6 +183,79 @@ describe("generateFileChamber", () => {
     expect(c.size.w).toBe(7);
     expect(c.chests).toHaveLength(24); // 5x5 floor minus the lectern
     expect(generateFileChamber("a.ts", 100_000, [], [], "s").size.w).toBe(23);
+  });
+});
+
+describe("interiors in each layout (spec-layouts.md section 6)", () => {
+  const syms: OutlineSymbol[] = Array.from({ length: 30 }, (_, i) => ({
+    kind: "function",
+    name: `fn${i}`,
+    line: 200 - i * 6, // given out of order on purpose
+  }));
+  const todos = [
+    { line: 50, tag: "TODO" as const },
+    { line: 7, tag: "FIXME" as const },
+  ];
+
+  it("every fixture room interior is clean in every layout", () => {
+    const tree = normalize(fixtureEntries(), { kind: "local", name: "fixture" });
+    for (const layout of ["procedural", "down", "right"] as const) {
+      const d = generate(tree, "s", { layout });
+      for (const r of d.rooms) {
+        const files = tree.nodes.filter(
+          (n) => n.type === "file" && r.folders.includes(n.path.split("/").slice(0, -1).join("/")),
+        );
+        const kids = d.rooms.filter((k) => k.parent === r.id).map((k) => k.id);
+        expect(checkInterior(generateRoomInterior(r, files, kids, "s", layout)), r.id).toEqual([]);
+      }
+    }
+  });
+
+  it("direct: chambers go in path order, alternating top and bottom, whatever the seed", () => {
+    const files = manyFiles(12);
+    const a = generateRoomInterior(room(), files, [], "one", "down");
+    const b = generateRoomInterior(room(), files, [], "two", "down");
+    expect(a).toEqual(b);
+    const paths = a.chambers.map((c) => c.path);
+    expect(paths).toEqual([...paths].sort(comparePaths));
+    a.chambers.forEach((c, i) => {
+      const onTop = c.rect.y < a.hall.y;
+      expect(onTop, c.path).toBe(i % 2 === 0);
+    });
+    expect(checkInterior(a)).toEqual([]);
+  });
+
+  it("procedural interiors are unchanged by the layout argument", () => {
+    const files = manyFiles(12);
+    expect(generateRoomInterior(room(), files, ["x"], "s", "procedural")).toEqual(
+      generateRoomInterior(room(), files, ["x"], "s"),
+    );
+    expect(generateFileChamber("a.ts", 400, syms, todos, "s", "procedural")).toEqual(
+      generateFileChamber("a.ts", 400, syms, todos, "s"),
+    );
+  });
+
+  it("direct file chamber: chests in source order along rows, traps after, no seed", () => {
+    const a = generateFileChamber("a.ts", 400, syms, todos, "one", "down");
+    const b = generateFileChamber("a.ts", 400, syms, todos, "two", "right");
+    expect(a).toEqual(b);
+    expect(a.chests).toHaveLength(syms.length);
+    // Reading order (row by row, left to right within a row) follows the source lines.
+    const lines = a.chests.map((c) => c.line);
+    expect(lines).toEqual([...lines].sort((x, y) => x - y));
+    for (let i = 1; i < a.chests.length; i++) {
+      const p = a.chests[i - 1] as { x: number; y: number };
+      const c = a.chests[i] as { x: number; y: number };
+      if (p.y === c.y) expect(c.x).toBeGreaterThan(p.x);
+    }
+    // The first chest row is the middle row of the floor.
+    const f = a.size.w - 2;
+    expect(a.chests[0]?.y).toBe((f + 1) >> 1);
+    // Traps in line order, after the last chest in the same reading order.
+    expect(a.traps.map((t) => t.line)).toEqual([7, 50]);
+    // Everything on distinct floor cells, never on the lectern.
+    const cells = [...a.chests, ...a.traps, a.lectern].map((c) => `${c.x},${c.y}`);
+    expect(new Set(cells).size).toBe(cells.length);
   });
 });
 

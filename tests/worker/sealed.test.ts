@@ -128,3 +128,22 @@ describe("files named like Object.prototype members (worker round trip)", () => 
     expect(Object.hasOwn(features, "src/a.ts")).toBe(false);
   });
 });
+
+describe("layouts reach the interiors", () => {
+  test("a direct dungeon gives direct (seed-free) file chambers", async () => {
+    const chamberFor = async (seed: string, layout: "down" | "procedural") => {
+      const { ctx, posted } = makeCtx();
+      await load(ctx, posted, {
+        "src/a.ts": "export function a() {}\nexport function b() {}\n// TODO x\n",
+      });
+      await ask(ctx, posted, { type: "generate", seed, options: { layout } });
+      return (await ask<FileChamberData>(ctx, posted, { type: "fileChamber", path: "src/a.ts" }))
+        .chamber;
+    };
+    expect(await chamberFor("one", "down")).toEqual(await chamberFor("two", "down"));
+    const proc = await chamberFor("one", "procedural");
+    const down = await chamberFor("one", "down");
+    expect(down.chests[0]?.y).toBe((down.size.w - 2 + 1) >> 1);
+    expect(proc.chests.map((c) => c.line)).toEqual(down.chests.map((c) => c.line));
+  });
+});

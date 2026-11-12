@@ -427,7 +427,13 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
       if (!dungeon || !room) throw new HandlerError("not_found", `No such room: ${req.roomId}`);
       const files = room.folders.flatMap((p) => state.folders.get(p)?.files ?? []);
       const childRoomIds = dungeon.rooms.filter((r) => r.parent === room.id).map((r) => r.id);
-      const interior = generateRoomInterior(room, files, childRoomIds, dungeon.seed);
+      const interior = generateRoomInterior(
+        room,
+        files,
+        childRoomIds,
+        dungeon.seed,
+        dungeon.layout,
+      );
       const data: RoomInteriorData = { interior, files };
       return data;
     }
@@ -438,11 +444,12 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
         throw new HandlerError("not_found", `Sealed: ${req.path}`);
       const { text, binary, unavailable } = await readText(req.id, req.path, ctx);
       const seed = state.dungeon?.seed ?? "";
+      const layout = state.dungeon?.layout ?? "procedural";
       if (unavailable) {
         // Snapshot without file contents: the saved scan still gives the line count and the TODO traps.
         const scan = ownGet(state.scan, req.path) ?? { lines: 0, todos: [] };
         const data: FileChamberData = {
-          chamber: generateFileChamber(req.path, scan.lines, [], scan.todos, seed),
+          chamber: generateFileChamber(req.path, scan.lines, [], scan.todos, seed, layout),
           text: "",
           scan,
           unavailable: true,
@@ -451,7 +458,7 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
       }
       if (binary) {
         const data: FileChamberData = {
-          chamber: generateFileChamber(req.path, 0, [], [], seed),
+          chamber: generateFileChamber(req.path, 0, [], [], seed, layout),
           text: "",
           scan: { lines: 0, todos: [] },
           binary: true,
@@ -466,6 +473,7 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
         extractSymbols(text, langFromExt(ext), ext),
         scan.todos,
         seed,
+        layout,
       );
       const data: FileChamberData = { chamber, text, scan };
       return data;
