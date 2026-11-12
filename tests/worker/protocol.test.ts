@@ -162,6 +162,15 @@ describe("worker handle: local source", () => {
     expect(Object.values(data.features).flat().some((f) => f.kind === "trap")).toBe(false);
   });
 
+  test("features: a labyrinthNames override reaches the signals", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, localRequest(1));
+    const res = await send(ctx, posted, { id: 2, type: "features", now: 0, labyrinthNames: ["util"] });
+    if (res.type !== "ok") throw new Error(JSON.stringify(res));
+    const data = res.data as { features: Record<string, { kind: string }[]> };
+    expect(data.features["src/util"]?.map((f) => f.kind)).toEqual(["labyrinth"]);
+  });
+
   test("features before any load -> no_source", async () => {
     const { ctx, posted } = makeCtx();
     expect(await send(ctx, posted, { id: 1, type: "features", now: 0 })).toMatchObject({ type: "error", code: "no_source" });

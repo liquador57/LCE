@@ -237,8 +237,8 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
     case "features": {
       if (!state.tree) throw new HandlerError("no_source", "Load a repository or folder first.");
       const data: FeaturesData = {
-        features: computeFeatures(state.tree, state.scan, req.now),
-        notes: roomNotes(state.tree),
+        features: computeFeatures(state.tree, state.scan, req.now, req.labyrinthNames),
+        notes: roomNotes(state.tree, req.labyrinthNames),
       };
       return data;
     }

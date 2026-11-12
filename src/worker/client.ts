@@ -122,8 +122,8 @@ export class WorkerClient {
     return this.call<PathsData>({ type: "paths" }).promise;
   }
 
-  features(now: number): Promise<FeaturesData> {
-    return this.call<FeaturesData>({ type: "features", now }).promise;
+  features(now: number, labyrinthNames?: readonly string[]): Promise<FeaturesData> {
+    return this.call<FeaturesData>(labyrinthNames ? { type: "features", now, labyrinthNames } : { type: "features", now }).promise;
   }
 
   scan(maxFiles: number, maxBytes: number): Promise<ScanResults> {

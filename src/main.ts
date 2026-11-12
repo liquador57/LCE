@@ -1,13 +1,16 @@
-// Bootstrap: home screen -> load a repo in the worker -> hand the dungeon to the explorer (ui/app.ts).
+// Bootstrap: home screen (or a shared link) -> load a repo in the worker -> hand the dungeon to the
+// explorer (ui/app.ts). Also keeps the page's #hash in step with what is on screen (src/link/link.ts).
 
 import "./styles.css";
-import { mountHome } from "./ui/home";
+import { GENERATOR_VERSION, type GenOptions } from "./generator/generate";
+import { bootPlan, defaultSeed, encodeLink, type LinkState } from "./link/link";
+import type { SourceRef } from "./core/types";
+import { LOCAL_LINK_NOTE, mountHome } from "./ui/home";
 import { showExplorer } from "./ui/app";
+import { OLD_GENERATOR_NOTICE, showNotice } from "./ui/share";
 import { WorkerClient, WorkerError, type LoadSource } from "./worker/client";
+import type { FeaturesData } from "./worker/protocol";
 import { readFileList } from "./scanner/local";
-
-// Temporary fixed seed; a later task adds seed links.
-const SEED = "lce-1";
 
 declare global {
   interface Window {
@@ -16,32 +19,77 @@ declare global {
   }
 }
 
+/** Everything about a dungeon that a link carries besides the source. */
+type Settings = Omit<LinkState, "src">;
+
+/** Fresh settings for a repo opened without a link. The clock only picks the default seed, which is then written to the link. */
+const freshSettings = (): Settings => ({ seed: defaultSeed(Date.now()), fog: false, gv: GENERATOR_VERSION });
+
+/** The generator options a link's overrides stand for. */
+function genOptions(s: Settings): Partial<GenOptions> {
+  const options: Partial<GenOptions> = {};
+  if (s.rooms !== undefined) options.maxRooms = s.rooms;
+  if (s.lab !== undefined) options.labyrinthNames = s.lab;
+  return options;
+}
+
+/** The link state for what is on screen. GitHub sources use the resolved commit SHA, so the link reproduces this exact tree. */
+function linkStateOf(source: SourceRef, s: Settings): LinkState {
+  const src: LinkState["src"] =
+    source.kind === "github" ? { kind: "gh", owner: source.owner, repo: source.repo, sha: source.sha } : { kind: "local" };
+  const state: LinkState = { src, seed: s.seed, fog: s.fog, gv: GENERATOR_VERSION };
+  if (s.rooms !== undefined) state.rooms = s.rooms;
+  if (s.lab !== undefined) state.lab = s.lab;
+  return state;
+}
+
 const app = document.getElementById("app");
 if (app) {
-  const root = app; // narrowed copy: `app` itself is not narrowed inside the async function below
+  const root = app; // narrowed copy: `app` itself is not narrowed inside the async functions below
   const client = new WorkerClient();
+  const plan = bootPlan(location.hash);
+  /** For a `#src=local` link: the settings to use once the user drops the folder. */
+  const pendingLocal: Settings | null = plan.kind === "local" ? withoutSrc(plan.state) : null;
 
   const home = mountHome(root, {
-    onGithub: (input) => void run({ kind: "github", input }),
+    onGithub: (input) => void run({ kind: "github", input }, freshSettings()),
     onLocal: (r) =>
-      void run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }),
+      void run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }, pendingLocal ?? freshSettings()),
   });
   client.onProgress((stage) => home.setProgress(stage));
 
+  /** What is on screen now (needed to reseed without reloading anything). */
+  let loaded: { name: string; source: SourceRef; signals: FeaturesData; settings: Settings } | null = null;
+  let disposeExplorer: (() => void) | null = null;
   let busy = false;
-  async function run(source: LoadSource): Promise<void> {
+
+  /** Shows the explorer for `dungeon` and writes the matching link to the address bar. */
+  function show(dungeon: Awaited<ReturnType<WorkerClient["generate"]>>, l: NonNullable<typeof loaded>): void {
+    disposeExplorer?.();
+    // replaceState, never pushState: "Back" must leave the app, not step through every reroll.
+    history.replaceState(null, "", encodeLink(linkStateOf(l.source, l.settings)));
+    disposeExplorer = showExplorer(root, client, dungeon, l.name, l.signals, {
+      seed: l.settings.seed,
+      shareUrl: l.source.kind === "github" ? location.href : null, // a local folder cannot be put in a link
+      onSeed: (seed) => void reseed(seed),
+    });
+  }
+
+  async function run(source: LoadSource, settings: Settings): Promise<void> {
     if (busy) return;
     busy = true;
     home.clearError();
     home.setBusy(true);
     try {
       const summary = await client.load(source);
-      const dungeon = await client.generate(SEED);
+      const dungeon = await client.generate(settings.seed, genOptions(settings));
       // Signals are decoration: if they fail, the map still opens without them.
-      const signals = await client.features(Date.now()).catch(() => ({ features: {}, notes: [] }));
+      const signals = await client.features(Date.now(), settings.lab).catch(() => ({ features: {}, notes: [] }));
       const name = summary.source.kind === "github" ? summary.source.repo : summary.source.name;
       home.destroy();
-      showExplorer(root, client, dungeon, name, signals); // disposer unused until the app can leave the map
+      loaded = { name, source: summary.source, signals, settings };
+      show(dungeon, loaded);
+      if (settings.gv !== GENERATOR_VERSION) showNotice(root, OLD_GENERATOR_NOTICE);
     } catch (e) {
       home.setProgress(null);
       home.setBusy(false);
@@ -55,6 +103,35 @@ if (app) {
     }
   }
 
+  /** Seed box / Reroll: regenerate the same repo with another seed and start again at the overview. */
+  async function reseed(seed: string): Promise<void> {
+    if (busy || !loaded) return;
+    busy = true;
+    try {
+      const settings: Settings = { ...loaded.settings, seed, gv: GENERATOR_VERSION };
+      const dungeon = await client.generate(seed, genOptions(settings));
+      loaded = { ...loaded, settings };
+      show(dungeon, loaded);
+    } catch (e) {
+      console.error("Could not regenerate the dungeon", e); // the old map stays on screen
+    } finally {
+      busy = false;
+    }
+  }
+
+  // ---- startup: what the hash asks for ---------------------------------------------------------
+  if (plan.kind === "error") {
+    home.showError("bad_input", plan.message);
+  } else if (plan.kind === "local") {
+    home.setNote(LOCAL_LINK_NOTE);
+  } else if (plan.kind === "gh") {
+    const { src } = plan.state;
+    if (src.kind === "gh") {
+      // `owner/repo@sha` is the shorthand parseGithubInput already understands; the worker pins the same commit.
+      void run({ kind: "github", input: `${src.owner}/${src.repo}@${src.sha}` }, withoutSrc(plan.state));
+    }
+  }
+
   // Test hook. `import.meta.env.DEV` is false in production builds, so this code is removed from them.
   if (import.meta.env.DEV) {
     window.__lceLoadFixture = async (files, rootName) => {
@@ -65,7 +142,15 @@ if (app) {
         return file;
       });
       const r = readFileList(list);
-      await run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName });
+      await run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }, pendingLocal ?? freshSettings());
     };
   }
+}
+
+/** A link's state without its source (the source is loaded separately). */
+function withoutSrc(state: LinkState): Settings {
+  const s: Settings = { seed: state.seed, fog: state.fog, gv: state.gv };
+  if (state.rooms !== undefined) s.rooms = state.rooms;
+  if (state.lab !== undefined) s.lab = state.lab;
+  return s;
 }

@@ -31,6 +31,8 @@ export interface Panels {
   /** The element every panel lives in (position: fixed overlay on top of the map canvas). */
   readonly layer: HTMLElement;
   readonly minimapCanvas: HTMLCanvasElement;
+  /** The top bar's right-hand button group (share.ts adds the seed controls to it). */
+  readonly toolbar: HTMLElement;
   /** `features` is a list of label / value rows (signals); nothing renders when it is empty or missing. */
   showDetails(target: DetailsTarget, features?: readonly [string, string][]): void;
   /** Shows file text with line numbers; `line` (1-based) is scrolled into view and highlighted. */
@@ -152,6 +154,7 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
   return {
     layer,
     minimapCanvas,
+    toolbar,
 
     showDetails(target, features = []) {
       const d = describeTarget(target);

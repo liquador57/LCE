@@ -18,7 +18,8 @@ export type Req = { id: number } & (
   // Every searchable file and folder path (for the fuzzy search overlay).
   | { type: "paths" }
   // Signals for the current tree and scan; `now` is passed in so the computation stays deterministic.
-  | { type: "features"; now: number }
+  // `labyrinthNames` must match the list given to `generate` (default list when omitted).
+  | { type: "features"; now: number; labyrinthNames?: readonly string[] }
   | { type: "scan"; maxFiles: number; maxBytes: number }
   // Aborts the in-flight request whose id is `target`.
   | { type: "cancel"; target: number }

@@ -79,28 +79,34 @@ export function hasMatchingTest(path: string, testBaseNames: ReadonlySet<string>
 // ---- features -------------------------------------------------------------------------------
 
 /** The outermost labyrinth folder containing `path`'s folders, or null. ("a/node_modules/b/c.js" -> "a/node_modules".) */
-function labyrinthFolderOf(path: string): string | null {
+function labyrinthFolderOf(path: string, names: readonly string[]): string | null {
   const segments = path.split("/");
   segments.pop();
   for (let i = 0; i < segments.length; i++) {
-    if (DEFAULT_LABYRINTHS.includes(segments[i] as string)) return segments.slice(0, i + 1).join("/");
+    if (names.includes(segments[i] as string)) return segments.slice(0, i + 1).join("/");
   }
   return null;
 }
 
 /** True when the tree has at least one test file outside labyrinth folders. */
-function hasAnyTest(files: readonly FileNode[]): boolean {
-  return files.some((n) => !isInLabyrinth(n.path) && isTestFile(n.path));
+function hasAnyTest(files: readonly FileNode[], names: readonly string[]): boolean {
+  return files.some((n) => !isInLabyrinth(n.path, names) && isTestFile(n.path));
 }
 
 /**
  * Computes every feature of a tree, keyed by file path (labyrinths: by folder path).
  * A path appears only if it has at least one feature; features come in the fixed order
  * boss, trap, monster, glow, cobweb, labyrinth.
+ * `labyrinthNames` must be the same list the dungeon was generated with (a shared link can override it).
  */
-export function computeFeatures(tree: FileTree, scan: ScanResults, now: number): Record<string, Feature[]> {
+export function computeFeatures(
+  tree: FileTree,
+  scan: ScanResults,
+  now: number,
+  labyrinthNames: readonly string[] = DEFAULT_LABYRINTHS,
+): Record<string, Feature[]> {
   const files = tree.nodes.filter((n) => n.type === "file");
-  const outside = files.filter((n) => !isInLabyrinth(n.path));
+  const outside = files.filter((n) => !isInLabyrinth(n.path, labyrinthNames));
 
   // One list per feature kind, merged in the fixed order at the end.
   const bosses = new Map<string, Feature>();
@@ -130,7 +136,7 @@ export function computeFeatures(tree: FileTree, scan: ScanResults, now: number):
   }
 
   // Monsters: source files with no test of the same base name (only judged when the repo has tests).
-  if (hasAnyTest(files)) {
+  if (hasAnyTest(files, labyrinthNames)) {
     const testNames = new Set<string>();
     for (const node of outside) if (isTestFile(node.path)) testNames.add(testBaseName(node.path));
     for (const node of outside) {
@@ -149,7 +155,7 @@ export function computeFeatures(tree: FileTree, scan: ScanResults, now: number):
 
   // Labyrinths: total up the files under each outermost dependency folder.
   for (const node of files) {
-    const folder = labyrinthFolderOf(node.path);
+    const folder = labyrinthFolderOf(node.path, labyrinthNames);
     if (folder === null) continue;
     const prev = labyrinths.get(folder) as { kind: "labyrinth"; fileCount: number; bytes: number } | undefined;
     labyrinths.set(folder, {
@@ -167,8 +173,8 @@ export function computeFeatures(tree: FileTree, scan: ScanResults, now: number):
 }
 
 /** Repo-wide remarks shown on the entrance room (e.g. why there are no monsters). */
-export function roomNotes(tree: FileTree): string[] {
-  return hasAnyTest(tree.nodes.filter((n) => n.type === "file")) ? [] : ["no tests found"];
+export function roomNotes(tree: FileTree, labyrinthNames: readonly string[] = DEFAULT_LABYRINTHS): string[] {
+  return hasAnyTest(tree.nodes.filter((n) => n.type === "file"), labyrinthNames) ? [] : ["no tests found"];
 }
 
 // ---- explanations ---------------------------------------------------------------------------

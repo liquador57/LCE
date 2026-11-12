@@ -22,6 +22,7 @@ import {
   type StepResult,
 } from "./explorer";
 import { LoadGate } from "./loadGate";
+import { mountLinkTools, type LinkTools } from "./share";
 import { MINIMAP_SIZE, mountPanels } from "./panels";
 import { breadcrumbSegments, fileSignalRows, LEGEND_ENTRIES, roomSignalRows, type DetailsTarget } from "./panelsLogic";
 import { buildChamberView, buildInteriorView, buildOverviewView, type SceneView } from "./scenes";
@@ -38,6 +39,12 @@ const CLICK_SLOP_PX = 5;
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable;
+}
+
+/** "New repo": clear the link from the address bar first, or the reload would open the same repo again. */
+function startOver(): void {
+  history.replaceState(null, "", location.pathname + location.search);
+  location.reload();
 }
 
 /** What the panels need to know about the level a SceneView shows (the view itself holds only drawing data). */
@@ -61,6 +68,8 @@ export function showExplorer(
   dungeon: Dungeon,
   repoName: string,
   signals: FeaturesData = { features: {}, notes: [] },
+  /** Seed controls and the Share button; omitted when only the map is needed. */
+  link?: Omit<LinkTools, "say">,
 ): () => void {
   const canvas = document.createElement("canvas");
   canvas.className = "map-canvas";
@@ -77,9 +86,10 @@ export function showExplorer(
   const roomById = new Map<string, Room>(dungeon.rooms.map((r) => [r.id, r]));
   const fileIndex = new Map<string, FileNode>(); // every file seen in a loaded room, for the details panel
 
-  const panels = mountPanels(root, { onBack: () => location.reload(), onJump: (depth) => jumpToDepth(depth) });
+  const panels = mountPanels(root, { onBack: startOver, onJump: (depth) => jumpToDepth(depth) });
   panels.setLegend(LEGEND_ENTRIES);
   const say = (text: string): void => panels.say(text);
+  if (link) mountLinkTools(panels.toolbar, { ...link, say });
 
   // ---- what the panels show for the level on screen -----------------------------------------
   const roomTarget = (room: Room): DetailsTarget => {

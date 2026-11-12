@@ -10,6 +10,8 @@ import {
 import type { ProgressStage } from "../worker/protocol";
 
 export const PRIVACY_LINE = "Your folder is read in this browser and never uploaded.";
+/** Shown on a `#src=local` link: the link cannot carry the folder, so the user must drop it again. */
+export const LOCAL_LINK_NOTE = "Drop the folder this link was made from.";
 const NOT_A_FOLDER = "Drop a folder (not individual files).";
 
 export type HomeHandlers = {
@@ -21,6 +23,8 @@ export type Home = {
   setProgress(stage: ProgressStage | null): void;
   showError(code: string, message: string, resetAt?: number): void;
   clearError(): void;
+  /** An extra line under the privacy line (e.g. what a local-folder link needs). */
+  setNote(text: string): void;
   /** Disables the inputs while a load is running. */
   setBusy(busy: boolean): void;
   destroy(): void;
@@ -83,6 +87,7 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
   const fallbackInput = el("input", { type: "file", hidden: true, multiple: true });
   fallbackInput.setAttribute("webkitdirectory", "");
 
+  const note = el("p", { className: "link-note", hidden: true });
   const progress = el("p", { className: "progress" });
   progress.setAttribute("aria-live", "polite");
   const errorBox = el("p", { className: "error", hidden: true });
@@ -98,6 +103,7 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
     choose,
     fallbackInput,
     el("p", { className: "privacy" }, PRIVACY_LINE),
+    note,
     progress,
     errorBox,
   );
@@ -187,6 +193,10 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
       showMessage(describeError(code, message, resetAt));
     },
     clearError,
+    setNote(text) {
+      note.textContent = text;
+      note.hidden = text === "";
+    },
     setBusy(busy) {
       input.disabled = explore.disabled = choose.disabled = busy;
     },

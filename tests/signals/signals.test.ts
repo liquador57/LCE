@@ -265,3 +265,23 @@ describe("explainFeature", () => {
     for (const f of all) expect(explainFeature(f, node()).length).toBeGreaterThan(0);
   });
 });
+
+describe("custom labyrinth names", () => {
+  const tree = local([file("lib/a.js", 5), file("lib/b/c.js", 7), file("node_modules/x/y.js", 9), file("src/m.js", 3)]);
+
+  test("a name outside the default list seals that folder", () => {
+    const f = computeFeatures(tree, {}, NOW, ["lib"]);
+    expect(f["lib"]).toEqual([{ kind: "labyrinth", fileCount: 2, bytes: 12 }]);
+    expect(f["node_modules"]).toBeUndefined(); // not in the override list
+  });
+
+  test("the default list still applies when no names are given", () => {
+    expect(computeFeatures(tree, {}, NOW)["node_modules"]).toEqual([{ kind: "labyrinth", fileCount: 1, bytes: 9 }]);
+  });
+
+  test("files inside an overridden labyrinth do not count for the no-tests note", () => {
+    const t = local([file("lib/a.test.js", 1), file("src/m.js", 3)]);
+    expect(roomNotes(t)).toEqual([]);
+    expect(roomNotes(t, ["lib"])).toEqual(["no tests found"]);
+  });
+});
