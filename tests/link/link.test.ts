@@ -196,3 +196,26 @@ describe("bootPlan", () => {
     expect((plan as { message: string }).message).toMatch(/seed/);
   });
 });
+
+describe("layout parameter (spec-layouts section 8)", () => {
+  test("down is written right after gv and before rooms", () => {
+    expect(encodeLink(gh({ layout: "down", rooms: 50 }))).toBe(
+      `#src=gh:octo/my.repo-1@${SHA}&seed=ember-42&fog=1&gv=1&layout=down&rooms=50`,
+    );
+  });
+
+  test("procedural (absent) writes no layout key", () => {
+    expect(encodeLink(gh())).not.toContain("layout");
+  });
+
+  test.each([["down"], ["right"], [undefined]] as const)("round-trips layout %s", (layout) => {
+    const s = layout === undefined ? gh() : gh({ layout });
+    expect(decodeLink(encodeLink(s))).toEqual(s);
+  });
+
+  test.each([["diagonal"], ["procedural"], [""]])("rejects layout=%s", (bad) => {
+    expect(decodeLink(`#src=local&seed=a&fog=0&gv=2&layout=${bad}`)).toEqual({
+      error: "The link's layout must be down or right.",
+    });
+  });
+});

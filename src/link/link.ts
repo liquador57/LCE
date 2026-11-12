@@ -2,8 +2,11 @@
 // dungeon -- which commit, which seed, and the settings. Pure functions, no DOM: the hash is passed
 // in and out as a string, so everything here is unit tested.
 //
-// Format: #src=gh:owner/repo@<40-hex sha>&seed=<s>&fog=0|1&gv=<n>[&rooms=<n>][&lab=<a>,<b>,...]
-//         #src=local&seed=<s>&fog=0|1&gv=<n>   (a local folder cannot be inside a link)
+// Format: #src=gh:owner/repo@<40-hex sha>&seed=<s>&fog=0|1&gv=<n>[&layout=down|right][&rooms=<n>][&lab=<a>,<b>,...]
+//         #src=local&seed=<s>&fog=0|1&gv=<n>[...]   (a local folder cannot be inside a link)
+// No `layout` key means the procedural layout, so links made before layouts existed still work.
+
+import type { Layout } from "../core/types";
 
 export type LinkState = {
   src: { kind: "gh"; owner: string; repo: string; sha: string } | { kind: "local" };
@@ -12,6 +15,8 @@ export type LinkState = {
   fog: boolean;
   /** Generator version the link was made with (GENERATOR_VERSION at that time). */
   gv: number;
+  /** Direct layout; absent means procedural (the default, never written to a link). */
+  layout?: Exclude<Layout, "procedural">;
   /** Max rooms override; absent means the default. */
   rooms?: number;
   /** Labyrinth folder-name override; absent means the default list. */
@@ -33,7 +38,7 @@ const SHA = /^[0-9a-f]{40}$/;
 // ---- encoding -------------------------------------------------------------------------------
 
 /**
- * Writes a state as a hash, keys always in the order src, seed, fog, gv, rooms, lab.
+ * Writes a state as a hash, keys always in the order src, seed, fog, gv, layout, rooms, lab.
  * Seeds and labyrinth names go through encodeURIComponent, so `& = # % ,` inside them are safe;
  * the commas that separate list items are the only literal commas. An empty `lab` list is left
  * out (it cannot be told apart from "not set" in a link).
@@ -46,6 +51,7 @@ export function encodeLink(s: LinkState): string {
     `fog=${s.fog ? 1 : 0}`,
     `gv=${s.gv}`,
   ];
+  if (s.layout !== undefined) parts.push(`layout=${s.layout}`);
   if (s.rooms !== undefined) parts.push(`rooms=${s.rooms}`);
   if (s.lab !== undefined && s.lab.length > 0)
     parts.push(`lab=${s.lab.map(encodeURIComponent).join(",")}`);
@@ -112,6 +118,13 @@ export function decodeLink(hash: string): LinkState | { error: string } {
     return { error: "The link's generator version is missing or invalid." };
 
   const state: LinkState = { src, seed, fog: fogRaw === "1", gv: Number(gvRaw) };
+
+  const layoutRaw = p.get("layout");
+  if (layoutRaw !== undefined) {
+    if (layoutRaw !== "down" && layoutRaw !== "right")
+      return { error: "The link's layout must be down or right." };
+    state.layout = layoutRaw;
+  }
 
   const roomsRaw = p.get("rooms");
   if (roomsRaw !== undefined) {
