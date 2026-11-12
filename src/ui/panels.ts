@@ -158,7 +158,7 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
       const nodes: Node[] = [el("h2", "details-title", d.title)];
       if (d.rows.length > 0) nodes.push(rowsList(d.rows));
       if (d.note) nodes.push(el("p", "details-note", d.note));
-      // Signals (size rank, last change...) arrive in a later task; nothing renders until then.
+      // Signal rows (counts for a room, explanations for a file); nothing renders when empty.
       if (features.length > 0) nodes.push(rowsList(features));
       details.replaceChildren(...nodes);
     },

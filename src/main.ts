@@ -37,9 +37,11 @@ if (app) {
     try {
       const summary = await client.load(source);
       const dungeon = await client.generate(SEED);
+      // Signals are decoration: if they fail, the map still opens without them.
+      const signals = await client.features(Date.now()).catch(() => ({ features: {}, notes: [] }));
       const name = summary.source.kind === "github" ? summary.source.repo : summary.source.name;
       home.destroy();
-      showExplorer(root, client, dungeon, name); // disposer unused until the app can leave the map
+      showExplorer(root, client, dungeon, name, signals); // disposer unused until the app can leave the map
     } catch (e) {
       home.setProgress(null);
       home.setBusy(false);

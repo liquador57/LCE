@@ -2,26 +2,18 @@
 // of a file the code view shows, and what the details panel says about a folder / file / labyrinth.
 // Kept apart from panels.ts so it can be unit tested without a browser.
 
-import { basename } from "../core/paths";
+import { formatSize } from "../core/format";
+import { basename, dirname } from "../core/paths";
+import type { FileNode } from "../core/types";
 import type { EntityKind } from "../render/glyphs";
+import { explainFeature, type Feature } from "../signals/signals";
 import type { Level } from "./explorer";
 
 /** The code view renders at most this many lines (a huge file would freeze the page). */
 export const CODE_LINE_LIMIT = 5000;
 
-const UNITS = ["B", "KB", "MB", "GB", "TB"];
-
-/** 0 -> "0 B", 1536 -> "1.5 KB". Bytes are shown whole, larger units with one decimal. */
-export function formatSize(bytes: number): string {
-  let value = bytes;
-  let unit = 0;
-  // Compare the ROUNDED value so 1048575 B reads "1.0 MB" instead of "1024.0 KB".
-  while (unit < UNITS.length - 1 && Math.round(value * 10) / 10 >= 1024) {
-    value /= 1024;
-    unit++;
-  }
-  return unit === 0 ? `${Math.round(value)} B` : `${value.toFixed(1)} ${UNITS[unit]}`;
-}
+// formatSize lives in core/format.ts (signals explanations use it too); re-exported for the UI.
+export { formatSize };
 
 export type BreadcrumbSegment = {
   label: string;
@@ -112,3 +104,53 @@ export const LEGEND_ENTRIES: readonly LegendEntry[] = [
   { kind: "labyrinth", label: "Dependency folder (sealed)" },
   { kind: "exit", label: "Exit / stairs" },
 ];
+
+// ---- signals (bosses, traps, ...) in the details panel -------------------------------------
+
+export type SignalCounts = { bosses: number; traps: number; monsters: number; recent: number; cobwebs: number };
+
+/**
+ * Totals the signals of every file directly inside `folders` (a room and its annex folders).
+ * `traps` counts TODO/FIXME markers; the others count files.
+ */
+export function countSignals(features: Readonly<Record<string, readonly Feature[]>>, folders: readonly string[]): SignalCounts {
+  const counts: SignalCounts = { bosses: 0, traps: 0, monsters: 0, recent: 0, cobwebs: 0 };
+  const inRoom = new Set(folders);
+  for (const [path, fs] of Object.entries(features)) {
+    if (!inRoom.has(dirname(path))) continue;
+    for (const f of fs) {
+      if (f.kind === "boss") counts.bosses++;
+      else if (f.kind === "trap") counts.traps += f.count;
+      else if (f.kind === "monster") counts.monsters++;
+      else if (f.kind === "glow") counts.recent++;
+      else if (f.kind === "cobweb") counts.cobwebs++;
+    }
+  }
+  return counts;
+}
+
+export const countsText = (c: SignalCounts): string =>
+  `Bosses: ${c.bosses} · Traps: ${c.traps} · Monsters: ${c.monsters} · Recent: ${c.recent} · Cobwebs: ${c.cobwebs}`;
+
+/** Details rows for a room: the counts, then any repo-wide notes ("no tests found"). */
+export function roomSignalRows(
+  features: Readonly<Record<string, readonly Feature[]>>,
+  folders: readonly string[],
+  notes: readonly string[],
+): [string, string][] {
+  return [["Signals", countsText(countSignals(features, folders))], ...notes.map((n): [string, string] => ["Note", n])];
+}
+
+const FEATURE_LABELS: Record<Feature["kind"], string> = {
+  boss: "Boss",
+  trap: "Trap",
+  monster: "Monster",
+  glow: "Glow",
+  cobweb: "Cobweb",
+  labyrinth: "Labyrinth",
+};
+
+/** Details rows for a file: one per feature, with the reason in plain words. */
+export function fileSignalRows(features: readonly Feature[], node: FileNode): [string, string][] {
+  return features.map((f): [string, string] => [FEATURE_LABELS[f.kind], explainFeature(f, node)]);
+}

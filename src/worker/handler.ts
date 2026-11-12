@@ -11,7 +11,8 @@ import { normalize } from "../scanner/normalize";
 import { BINARY_EXTS, isBinary, scanText, type FileScan, type ScanResults } from "../scanner/contentScan";
 import type { OutlineSymbol } from "../outline/outline";
 import { comparePaths } from "../core/paths";
-import type { FileChamberData, LoadSummary, PathsData, Req, Res, RoomInteriorData } from "./protocol";
+import { computeFeatures, roomNotes } from "../signals/signals";
+import type { FeaturesData, FileChamberData, LoadSummary, PathsData, Req, Res, RoomInteriorData } from "./protocol";
 
 /** Most file texts kept in memory at once (least recently used are dropped). */
 export const TEXT_CACHE_LIMIT = 50;
@@ -236,6 +237,15 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
         .map((n) => n.path)
         .sort(comparePaths);
       const data: PathsData = { files, dirs };
+      return data;
+    }
+
+    case "features": {
+      if (!state.tree) throw new HandlerError("no_source", "Load a repository or folder first.");
+      const data: FeaturesData = {
+        features: computeFeatures(state.tree, state.scan, req.now),
+        notes: roomNotes(state.tree),
+      };
       return data;
     }
 

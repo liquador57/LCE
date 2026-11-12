@@ -134,6 +134,26 @@ describe("worker handle: local source", () => {
     expect(ctx.state.textCache.has(`f${count - 1}.txt`)).toBe(true);
   });
 
+  test("features: the fixture has tests, so src files without one are monsters; nothing is scanned yet", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, localRequest(1));
+    const res = await send(ctx, posted, { id: 2, type: "features", now: Date.now() });
+    if (res.type !== "ok") throw new Error(JSON.stringify(res));
+    const data = res.data as { features: Record<string, { kind: string }[]>; notes: string[] };
+    // tests/main.test.ts and tests/strings.test.ts exist: no "no tests found" note.
+    expect(data.notes).toEqual([]);
+    // strings has a test; math does not.
+    expect(data.features["src/util/strings.ts"]?.map((f) => f.kind) ?? []).not.toContain("monster");
+    expect(data.features["src/util/math.ts"]?.map((f) => f.kind)).toContain("monster");
+    // The scan is empty until a later task, so there are no traps.
+    expect(Object.values(data.features).flat().some((f) => f.kind === "trap")).toBe(false);
+  });
+
+  test("features before any load -> no_source", async () => {
+    const { ctx, posted } = makeCtx();
+    expect(await send(ctx, posted, { id: 1, type: "features", now: 0 })).toMatchObject({ type: "error", code: "no_source" });
+  });
+
   test("scan is not implemented yet", async () => {
     const { ctx, posted } = makeCtx();
     const res = await send(ctx, posted, { id: 1, type: "scan", maxFiles: 10, maxBytes: 100 });

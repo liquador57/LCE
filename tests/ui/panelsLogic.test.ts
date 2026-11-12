@@ -1,13 +1,18 @@
 import { describe, expect, test } from "vitest";
 import {
   breadcrumbSegments,
+  countSignals,
+  countsText,
   describeTarget,
+  fileSignalRows,
   formatSize,
+  roomSignalRows,
   sliceCode,
   CODE_LINE_LIMIT,
   LEGEND_ENTRIES,
 } from "../../src/ui/panelsLogic";
 import type { Level } from "../../src/ui/explorer";
+import type { Feature } from "../../src/signals/signals";
 
 describe("formatSize", () => {
   test("uses B, KB, MB, GB with one decimal above bytes", () => {
@@ -99,5 +104,39 @@ describe("LEGEND_ENTRIES", () => {
     expect(LEGEND_ENTRIES.map((e) => e.kind).sort()).toEqual(
       ["boss", "chest", "exit", "ghost", "glow", "labyrinth", "lectern", "monster", "trap"],
     );
+  });
+});
+
+describe("signal rows", () => {
+  const features: Record<string, Feature[]> = {
+    "src/a.ts": [{ kind: "boss", tier: 1 }, { kind: "trap", count: 3 }, { kind: "monster" }],
+    "src/b.ts": [{ kind: "glow" }],
+    "src/c.ts": [{ kind: "cobweb" }, { kind: "boss", tier: 3 }],
+    "other/d.ts": [{ kind: "trap", count: 5 }],
+    node_modules: [{ kind: "labyrinth", fileCount: 2, bytes: 3 }],
+  };
+
+  test("countSignals tallies one room's folders only (traps count markers)", () => {
+    expect(countSignals(features, ["src"])).toEqual({ bosses: 2, traps: 3, monsters: 1, recent: 1, cobwebs: 1 });
+    expect(countSignals(features, ["other", "src"]).traps).toBe(8);
+    expect(countSignals(features, ["nowhere"])).toEqual({ bosses: 0, traps: 0, monsters: 0, recent: 0, cobwebs: 0 });
+  });
+  test("countsText has the exact wording", () => {
+    expect(countsText({ bosses: 2, traps: 3, monsters: 1, recent: 1, cobwebs: 0 })).toBe(
+      "Bosses: 2 · Traps: 3 · Monsters: 1 · Recent: 1 · Cobwebs: 0",
+    );
+  });
+  test("roomSignalRows: counts row, then one row per repo note", () => {
+    expect(roomSignalRows(features, ["other"], [])).toEqual([["Signals", "Bosses: 0 · Traps: 5 · Monsters: 0 · Recent: 0 · Cobwebs: 0"]]);
+    expect(roomSignalRows(features, ["other"], ["no tests found"])[1]).toEqual(["Note", "no tests found"]);
+  });
+  test("fileSignalRows: one row per feature with its explanation", () => {
+    const node = { path: "src/a.ts", type: "file", size: 2048, ext: "ts" } as const;
+    expect(fileSignalRows(features["src/a.ts"] as Feature[], node)).toEqual([
+      ["Boss", "Large file: in the top 1% of text files by size (2.0 KB)."],
+      ["Trap", "3 TODO/FIXME marker(s) in this file."],
+      ["Monster", "No matching test file found by name (e.g. a.test.ts)."],
+    ]);
+    expect(fileSignalRows([], node)).toEqual([]);
   });
 });

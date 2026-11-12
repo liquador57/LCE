@@ -7,6 +7,7 @@ import type { ScanResults } from "../scanner/contentScan";
 import type { LocalFiles } from "../scanner/local";
 import type { RawEntry } from "../core/types";
 import type {
+  FeaturesData,
   FileChamberData,
   LoadSummary,
   PathsData,
@@ -119,6 +120,10 @@ export class WorkerClient {
 
   paths(): Promise<PathsData> {
     return this.call<PathsData>({ type: "paths" }).promise;
+  }
+
+  features(now: number): Promise<FeaturesData> {
+    return this.call<FeaturesData>({ type: "features", now }).promise;
   }
 
   scan(maxFiles: number, maxBytes: number): Promise<ScanResults> {

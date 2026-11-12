@@ -5,6 +5,7 @@
 import type { Dungeon, FileNode, RawEntry } from "../core/types";
 import type { GenOptions } from "../generator/generate";
 import type { FileChamber, RoomInterior } from "../generator/interior";
+import type { Feature } from "../signals/signals";
 import type { FileScan, ScanResults } from "../scanner/contentScan";
 
 export type Req = { id: number } & (
@@ -16,6 +17,8 @@ export type Req = { id: number } & (
   | { type: "fileChamber"; path: string }
   // Every searchable file and folder path (for the fuzzy search overlay).
   | { type: "paths" }
+  // Signals for the current tree and scan; `now` is passed in so the computation stays deterministic.
+  | { type: "features"; now: number }
   | { type: "scan"; maxFiles: number; maxBytes: number }
   // Aborts the in-flight request whose id is `target`.
   | { type: "cancel"; target: number }
@@ -48,3 +51,5 @@ export type FileChamberData = {
   /** True when the file is binary: no text, no chests or traps. */
   binary?: boolean;
 };
+/** Features keyed by file path (labyrinths: by folder path), plus repo-wide notes such as "no tests found". */
+export type FeaturesData = { features: Record<string, Feature[]>; notes: string[] };

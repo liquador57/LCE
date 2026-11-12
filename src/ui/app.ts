@@ -7,6 +7,7 @@ import { basename, dirname } from "../core/paths";
 import type { FileChamber, RoomInterior } from "../generator/interior";
 import { drawMinimap, minimapLayout, minimapTileAt } from "../render/minimap";
 import { Renderer } from "../render/renderer";
+import type { FeaturesData } from "../worker/protocol";
 import type { WorkerClient } from "../worker/client";
 import { announceEnter, buildChamberItems, buildInteriorItems, buildOverviewItems, type A11yHandlers, type A11yItem } from "./a11y";
 import {
@@ -22,7 +23,7 @@ import {
 } from "./explorer";
 import { LoadGate } from "./loadGate";
 import { MINIMAP_SIZE, mountPanels } from "./panels";
-import { breadcrumbSegments, LEGEND_ENTRIES, type DetailsTarget } from "./panelsLogic";
+import { breadcrumbSegments, fileSignalRows, LEGEND_ENTRIES, roomSignalRows, type DetailsTarget } from "./panelsLogic";
 import { buildChamberView, buildInteriorView, buildOverviewView, type SceneView } from "./scenes";
 import { openSearch, type SearchIndex, type SearchOverlay } from "./searchOverlay";
 
@@ -54,13 +55,19 @@ type ViewData =
  * SceneView (grid, lookups, glyphs, labels) built from worker data; `views` keeps one per level
  * on the way down, so `views.length === state.stack.length + 1` and the last one is on screen.
  */
-export function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: Dungeon, repoName: string): () => void {
+export function showExplorer(
+  root: HTMLElement,
+  client: WorkerClient,
+  dungeon: Dungeon,
+  repoName: string,
+  signals: FeaturesData = { features: {}, notes: [] },
+): () => void {
   const canvas = document.createElement("canvas");
   canvas.className = "map-canvas";
   root.replaceChildren(canvas); // the canvas must be in the page before the renderer measures it
 
   const renderer = new Renderer(canvas);
-  const overview = buildOverviewView(dungeon, repoName);
+  const overview = buildOverviewView(dungeon, repoName, signals.features);
   let state: ExplorerState = initialState(overview.grid, overview.spawn);
   const views: SceneView[] = [overview];
   const viewData = new WeakMap<SceneView, ViewData>([[overview, { kind: "overview" }]]);
@@ -80,6 +87,15 @@ export function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: D
     return room.kind === "labyrinth"
       ? { kind: "labyrinth", path: folder, fileCount: room.fileCount, bytes: room.bytes }
       : { kind: "folder", path: folder, folders: room.folders, fileCount: room.fileCount, bytes: room.bytes };
+  };
+  /** Signal rows under the details: counts for a room (notes on the entrance), explanations for a file. */
+  const roomRows = (room: Room): [string, string][] =>
+    room.kind === "labyrinth" // its note already explains it
+      ? []
+      : roomSignalRows(signals.features, room.folders, room.kind === "entrance" ? signals.notes : []);
+  const fileRows = (path: string): [string, string][] => {
+    const node = fileIndex.get(path);
+    return node ? fileSignalRows(signals.features[path] ?? [], node) : [];
   };
   const fileTarget = (path: string): DetailsTarget | null => {
     const node = fileIndex.get(path);
@@ -125,17 +141,17 @@ export function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: D
     if (data.kind === "overview") {
       items = buildOverviewItems(dungeon, repoName, a11yHandlers);
       const entrance = dungeon.rooms.find((r) => r.kind === "entrance");
-      if (entrance) panels.showDetails(roomTarget(entrance));
+      if (entrance) panels.showDetails(roomTarget(entrance), roomRows(entrance));
       panels.clearCode();
     } else if (data.kind === "room") {
       items = buildInteriorItems(data.interior, a11yHandlers);
       const room = roomById.get(data.interior.roomId);
-      if (room) panels.showDetails(roomTarget(room));
+      if (room) panels.showDetails(roomTarget(room), roomRows(room));
       panels.clearCode();
     } else {
       items = buildChamberItems(data.chamber, a11yHandlers);
       const target = fileTarget(data.chamber.path);
-      if (target) panels.showDetails(target);
+      if (target) panels.showDetails(target, fileRows(data.chamber.path));
       if (data.binary) panels.showCodeMessage(data.chamber.path, "Binary file — no preview.");
       else panels.showCode(data.chamber.path, data.text);
     }
@@ -200,14 +216,14 @@ export function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: D
   async function enterRoom(roomId: string): Promise<void> {
     const data = await client.roomInterior(roomId);
     noteFiles(data.files);
-    descend({ kind: "room", roomId }, buildInteriorView(data.interior), { kind: "room", interior: data.interior });
+    descend({ kind: "room", roomId }, buildInteriorView(data.interior, signals.features), { kind: "room", interior: data.interior });
     say(arrival());
   }
 
   async function enterFile(path: string): Promise<void> {
     const roomId = state.level.kind === "overview" ? "" : state.level.roomId;
     const data = await client.fileChamber(path);
-    descend({ kind: "file", roomId, path }, buildChamberView(data.chamber), {
+    descend({ kind: "file", roomId, path }, buildChamberView(data.chamber, signals.features[path] ?? []), {
       kind: "file",
       chamber: data.chamber,
       text: data.text,
@@ -225,13 +241,18 @@ export function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: D
   function select(path: string): void {
     say(`Selected ${path || repoName}`);
     let target: DetailsTarget | null = null;
+    let rows: [string, string][] = [];
     if (state.level.kind === "overview") {
       const room = dungeon.rooms.find((r) => r.folders.includes(path));
-      if (room) target = roomTarget(room);
+      if (room) {
+        target = roomTarget(room);
+        rows = roomRows(room);
+      }
     } else {
       target = fileTarget(path);
+      rows = fileRows(path);
     }
-    if (target) panels.showDetails(target);
+    if (target) panels.showDetails(target, rows);
   }
 
   /** Shows the file's code at `line`. Only meaningful inside the file's chamber, where its text is loaded. */
@@ -312,9 +333,9 @@ export function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: D
           return runEffects(r.effects);
         }
         noteFiles(interior.files);
-        descend({ kind: "room", roomId: room.id }, buildInteriorView(interior.interior), { kind: "room", interior: interior.interior });
+        descend({ kind: "room", roomId: room.id }, buildInteriorView(interior.interior, signals.features), { kind: "room", interior: interior.interior });
         if (chamber) {
-          descend({ kind: "file", roomId: room.id, path }, buildChamberView(chamber.chamber), {
+          descend({ kind: "file", roomId: room.id, path }, buildChamberView(chamber.chamber, signals.features[path] ?? []), {
             kind: "file",
             chamber: chamber.chamber,
             text: chamber.text,

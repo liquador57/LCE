@@ -34,6 +34,9 @@ test("walk the fixture: map, a11y list, room, file, code view, back up", async (
   await expect(crumbs).toHaveCount(1);
   await expect(crumbs.first()).toHaveText("sample-repo");
 
+  // Signals: the entrance's details list the counts, and the fixture has tests (so no "no tests" note).
+  await expect(page.locator(".detail-rows", { hasText: "Signals" })).toContainText("Bosses:");
+
   // Walking: the player moves (or bumps a wall) without crashing, and the root stays the first segment.
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
   await expect(crumbs.first()).toHaveText("sample-repo");
@@ -48,6 +51,8 @@ test("walk the fixture: map, a11y list, room, file, code view, back up", async (
   await expect(crumbs).toHaveCount(3);
   await expect(crumbs.last()).toHaveText("strings.ts");
   await expect(page.locator(".code-body")).toContainText("TODO");
+  // The file's details explain its signals (the dropped fixture was just modified, so it glows).
+  await expect(page.locator(".detail-rows", { hasText: "Glow" })).toContainText("Modified in the last 14 days");
 
   // A chest or trap button scrolls to and highlights its line.
   await page.locator(".place-btn", { hasText: /^TODO, line \d+$/ }).first().click();
