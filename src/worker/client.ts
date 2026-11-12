@@ -1,0 +1,130 @@
+// Main-thread side of the worker: wraps postMessage/onmessage in promises.
+// Each call gets a fresh numeric id; the worker echoes it so replies find their promise.
+
+import type { Dungeon } from "../core/types";
+import type { GenOptions } from "../generator/generate";
+import type { ScanResults } from "../scanner/contentScan";
+import type { LocalFiles } from "../scanner/local";
+import type { RawEntry } from "../core/types";
+import type {
+  FileChamberData,
+  LoadSummary,
+  ProgressStage,
+  Req,
+  Res,
+  RoomInteriorData,
+} from "./protocol";
+
+/** A failed worker request. `code` is what the UI switches on (e.g. "not_found"). */
+export class WorkerError extends Error {
+  readonly code: string;
+  readonly resetAt?: number;
+  constructor(code: string, message: string, resetAt?: number) {
+    super(message);
+    this.name = "WorkerError";
+    this.code = code;
+    if (resetAt !== undefined) this.resetAt = resetAt;
+  }
+}
+
+export type LoadSource =
+  | { kind: "github"; input: string }
+  | { kind: "local"; entries: RawEntry[]; files: LocalFiles; rootName: string };
+
+/** The slice of Worker we use (lets tests pass a fake). */
+export interface WorkerLike {
+  postMessage(msg: unknown): void;
+  onmessage: ((e: MessageEvent) => void) | null;
+}
+
+type Pending = { resolve(data: unknown): void; reject(err: Error): void };
+type ProgressCb = (stage: ProgressStage, done?: number, total?: number) => void;
+
+// Distributes Omit over the union so each request variant keeps its own fields.
+type Body = Req extends infer R ? (R extends Req ? Omit<R, "id"> : never) : never;
+
+export class WorkerClient {
+  private readonly worker: WorkerLike;
+  private nextId = 1;
+  private readonly pending = new Map<number, Pending>();
+  private progressCbs: ProgressCb[] = [];
+  private scanCbs: ((results: ScanResults) => void)[] = [];
+  /** Id of the latest load request, so `cancelLoad` knows what to abort. */
+  private loadId: number | null = null;
+
+  constructor(worker?: WorkerLike) {
+    // Vite recognizes this exact `new Worker(new URL(...))` shape and bundles worker.ts.
+    this.worker = worker ?? new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    this.worker.onmessage = (e: MessageEvent): void => this.onMessage(e.data as Res);
+  }
+
+  private onMessage(res: Res): void {
+    if (res.type === "progress") {
+      for (const cb of this.progressCbs) cb(res.stage, res.done, res.total);
+      return;
+    }
+    if (res.type === "scanUpdate") {
+      for (const cb of this.scanCbs) cb(res.results);
+      return;
+    }
+    const p = this.pending.get(res.id);
+    if (!p) return;
+    this.pending.delete(res.id);
+    if (res.type === "ok") p.resolve(res.data);
+    else p.reject(new WorkerError(res.code, res.message, res.resetAt));
+  }
+
+  private call<T>(body: Body): { id: number; promise: Promise<T> } {
+    const id = this.nextId++;
+    const promise = new Promise<T>((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as (d: unknown) => void, reject });
+    });
+    this.worker.postMessage({ id, ...body });
+    return { id, promise };
+  }
+
+  /** Loads a GitHub repo or a local folder; replaces whatever was loaded before. */
+  load(source: LoadSource): Promise<LoadSummary> {
+    const { id, promise } =
+      source.kind === "github"
+        ? this.call<LoadSummary>({ type: "loadGithub", input: source.input })
+        : this.call<LoadSummary>({
+            type: "loadLocal",
+            entries: source.entries,
+            // Maps do not cross the thread boundary cleanly, so send pairs.
+            files: [...source.files],
+            rootName: source.rootName,
+          });
+    this.loadId = id;
+    return promise;
+  }
+
+  /** Aborts the latest load (a GitHub fetch in flight); its promise rejects with code "cancelled". */
+  cancelLoad(): void {
+    if (this.loadId !== null) this.worker.postMessage({ id: this.nextId++, type: "cancel", target: this.loadId });
+  }
+
+  generate(seed: string, options?: Partial<GenOptions>): Promise<Dungeon> {
+    return this.call<Dungeon>(options ? { type: "generate", seed, options } : { type: "generate", seed }).promise;
+  }
+
+  roomInterior(roomId: string): Promise<RoomInteriorData> {
+    return this.call<RoomInteriorData>({ type: "roomInterior", roomId }).promise;
+  }
+
+  fileChamber(path: string): Promise<FileChamberData> {
+    return this.call<FileChamberData>({ type: "fileChamber", path }).promise;
+  }
+
+  scan(maxFiles: number, maxBytes: number): Promise<ScanResults> {
+    return this.call<ScanResults>({ type: "scan", maxFiles, maxBytes }).promise;
+  }
+
+  onProgress(cb: ProgressCb): void {
+    this.progressCbs.push(cb);
+  }
+
+  onScanUpdate(cb: (results: ScanResults) => void): void {
+    this.scanCbs.push(cb);
+  }
+}

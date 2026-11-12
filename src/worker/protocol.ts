@@ -1,0 +1,46 @@
+// Message shapes shared by the main thread (client.ts) and the worker (worker.ts).
+// Every request carries a numeric `id`; every response echoes it, so the client can
+// match answers to questions even when several are in flight.
+
+import type { Dungeon, FileNode, RawEntry } from "../core/types";
+import type { GenOptions } from "../generator/generate";
+import type { FileChamber, RoomInterior } from "../generator/interior";
+import type { FileScan, ScanResults } from "../scanner/contentScan";
+
+export type Req = { id: number } & (
+  | { type: "loadGithub"; input: string }
+  // A Map cannot be sent between threads as-is, so local files travel as [path, File] pairs.
+  | { type: "loadLocal"; entries: RawEntry[]; files: [string, File][]; rootName: string }
+  | { type: "generate"; seed: string; options?: Partial<GenOptions> }
+  | { type: "roomInterior"; roomId: string }
+  | { type: "fileChamber"; path: string }
+  | { type: "scan"; maxFiles: number; maxBytes: number }
+  // Aborts the in-flight request whose id is `target`.
+  | { type: "cancel"; target: number }
+);
+
+export type ProgressStage = "resolve" | "tree" | "build" | "scan";
+
+export type Res = { id: number } & (
+  | { type: "ok"; data: unknown }
+  | { type: "error"; code: string; message: string; resetAt?: number }
+  | { type: "progress"; stage: ProgressStage; done?: number; total?: number }
+  | { type: "scanUpdate"; results: ScanResults }
+);
+
+// Typed payloads of the `ok` replies (the wire type above says `unknown`).
+export type LoadSummary = {
+  fileCount: number;
+  folderCount: number;
+  truncated: boolean;
+  source: import("../core/types").SourceRef;
+};
+export type GenerateData = Dungeon;
+export type RoomInteriorData = { interior: RoomInterior; files: FileNode[] };
+export type FileChamberData = {
+  chamber: FileChamber;
+  text: string;
+  scan: FileScan;
+  /** True when the file is binary: no text, no chests or traps. */
+  binary?: boolean;
+};
