@@ -22,7 +22,7 @@ test("a local link asks for the folder, then uses the link's seed and writes it 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
-  await page.goto("/#src=local&seed=test-1&fog=0&gv=1");
+  await page.goto("/#src=local&seed=test-1&fog=0&gv=2");
   await expect(page.getByText("Drop the folder this link was made from.")).toBeVisible();
   await expect(
     page.getByText("Your folder is read in this browser and never uploaded."),
@@ -30,7 +30,7 @@ test("a local link asks for the folder, then uses the link's seed and writes it 
 
   await loadFolder(page);
   await expect(page.locator(".seed-input")).toHaveValue("test-1");
-  expect(new URL(page.url()).hash).toBe("#src=local&seed=test-1&fog=0&gv=1");
+  expect(new URL(page.url()).hash).toBe("#src=local&seed=test-1&fog=0&gv=2");
   await expect(page.locator(".link-notice")).toHaveCount(0); // same generator version: no notice
 
   // Share on a local folder explains instead of copying.
@@ -62,7 +62,7 @@ test("opening a repo without a link still writes a seed link", async ({ page }) 
   await page.goto("/");
   await expect(page.getByText("Drop the folder this link was made from.")).toBeHidden();
   await loadFolder(page);
-  expect(new URL(page.url()).hash).toMatch(/^#src=local&seed=[a-z]+-\d+&fog=0&gv=1$/);
+  expect(new URL(page.url()).hash).toMatch(/^#src=local&seed=[a-z]+-\d+&fog=0&gv=2$/);
 });
 
 test("a link from another generator version shows a dismissible notice", async ({ page }) => {
@@ -81,7 +81,7 @@ test("a link from another generator version shows a dismissible notice", async (
 });
 
 test("a malformed link falls back to the home screen with the reason", async ({ page }) => {
-  await page.goto("/#src=gh:octo/repo@abc&seed=x&fog=0&gv=1");
+  await page.goto("/#src=gh:octo/repo@abc&seed=x&fog=0&gv=2");
   await expect(page.locator(".error")).toContainText("40-character");
   await expect(page.getByPlaceholder("owner/repo or GitHub URL")).toBeVisible();
 });
@@ -106,7 +106,7 @@ test("a GitHub link loads that commit with its seed, and Share copies the link",
     else await route.fulfill({ contentType: "text/plain", body: sha });
   });
 
-  const hash = `#src=gh:octo/demo@${sha}&seed=ember-7&fog=0&gv=1`;
+  const hash = `#src=gh:octo/demo@${sha}&seed=ember-7&fog=0&gv=2`;
   await page.goto("/" + hash);
   await expect(page.locator("canvas.map-canvas")).toBeVisible();
   await expect(page.locator(".breadcrumb .crumb").first()).toHaveText("demo");

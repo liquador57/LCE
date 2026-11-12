@@ -277,7 +277,7 @@ export type KeyCommand =
   | { type: "interact" }
   | { type: "up" }
   | { type: "search" }
-  | { type: "toggle"; what: "legend" | "minimap" | "fog" }
+  | { type: "toggle"; what: "legend" | "minimap" | "fog" | "layout" }
   | { type: "zoom"; factor: number }
   | { type: "help" };
 
@@ -310,6 +310,8 @@ export function keyCommand(key: string): KeyCommand | null {
       return { type: "toggle", what: "minimap" };
     case "f":
       return { type: "toggle", what: "fog" };
+    case "v": // "view"; `l` is already the legend
+      return { type: "toggle", what: "layout" };
     case "?":
       return { type: "help" };
     case "+":

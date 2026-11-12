@@ -443,6 +443,7 @@ body.dragging #app {
   color: var(--lce-fg);
   font-size: 0.9rem;
   pointer-events: none; /* never blocks clicks on the map underneath */
+  padding-right: 11rem; /* room for the layout switch at its right end */
 }
 
 /* Narrow screens: the side panel becomes a bottom sheet and the minimap moves to the top right */
@@ -647,6 +648,28 @@ body.dragging #app {
 }
 .fog-percent {
   white-space: nowrap;
+}
+
+/* Layout switch: Procedural / Direct ↓ / Direct → (a radiogroup at the right end of the status line) */
+.layout-switch {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0;
+  height: var(--status-h);
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  pointer-events: auto;
+}
+.layout-switch .layout-option {
+  padding: 0.15rem 0.6rem;
+}
+.layout-switch .layout-option + .layout-option {
+  margin-left: -1px; /* the buttons share their borders */
+}
+.layout-option[aria-checked="true"] {
+  background: var(--lce-gold);
+  color: var(--lce-primary-fg);
 }
 
 /* Content scan: status chip in the top bar and the GitHub consent banner */

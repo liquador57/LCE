@@ -19,6 +19,7 @@ export const HELP_ROWS: readonly HelpRow[] = [
   { keys: ["m"], does: "Show or hide the minimap" },
   { keys: ["l"], does: "Show or hide the legend" },
   { keys: ["f"], does: "Turn fog of war on or off" },
+  { keys: ["v"], does: "Switch layout: procedural / direct ↓ / direct →" },
   { keys: ["?"], does: "Show or hide this help" },
 ];
 

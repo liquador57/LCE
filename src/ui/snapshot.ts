@@ -6,7 +6,7 @@
 // export, what to include) live in main.ts and the worker.
 
 import { GENERATOR_VERSION } from "../generator/generate";
-import type { FileNode, FileTree, SourceRef } from "../core/types";
+import type { FileNode, FileTree, Layout, SourceRef } from "../core/types";
 import type { FileScan, ScanResults, TodoTag } from "../scanner/contentScan";
 
 export const SNAPSHOT_FORMAT = "lce-snapshot";
@@ -22,7 +22,12 @@ export const SNAPSHOT_CSP =
   "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'none'";
 
 /** The generator overrides a snapshot carries (a subset of GenOptions; absent = default). */
-export type SnapshotOptions = { maxRooms?: number; labyrinthNames?: readonly string[] };
+export type SnapshotOptions = {
+  maxRooms?: number;
+  labyrinthNames?: readonly string[];
+  /** Absent = procedural (the default); a direct layout reopens as it was saved. */
+  layout?: Layout;
+};
 
 /** A snapshot, parsed and checked. */
 export type Snapshot = {
@@ -71,6 +76,8 @@ export function buildSnapshotData(input: SnapshotInput): string {
   if (input.options.maxRooms !== undefined) options.maxRooms = input.options.maxRooms;
   if (input.options.labyrinthNames !== undefined)
     options.labyrinthNames = input.options.labyrinthNames;
+  if (input.options.layout !== undefined && input.options.layout !== "procedural")
+    options.layout = input.options.layout;
   const data: Record<string, unknown> = {
     format: SNAPSHOT_FORMAT,
     version: SNAPSHOT_VERSION,
@@ -168,7 +175,11 @@ function readTexts(raw: unknown): Record<string, string> | null {
 function readOptions(raw: unknown): SnapshotOptions | null {
   if (!isObject(raw)) return null;
   const options: SnapshotOptions = {};
-  const { maxRooms, labyrinthNames } = raw;
+  const { maxRooms, labyrinthNames, layout } = raw;
+  if (layout !== undefined) {
+    if (layout !== "down" && layout !== "right") return null;
+    options.layout = layout;
+  }
   if (maxRooms !== undefined) {
     if (typeof maxRooms !== "number" || !Number.isInteger(maxRooms) || maxRooms < 1) return null;
     options.maxRooms = maxRooms;

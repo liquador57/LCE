@@ -125,3 +125,37 @@ test("a snapshot with contents shows the code and the function chests", async ({
   expect(errors).toEqual([]);
   await offline.close();
 });
+
+test("a snapshot exported in the top-down layout reopens in it", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".scan-chip")).toContainText("Scan complete");
+  await page.getByRole("radio", { name: "Direct ↓", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toContain("layout=down");
+
+  await page.getByRole("button", { name: "Share" }).click();
+  await page.getByRole("button", { name: "Export snapshot…" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const file = await download;
+  const path = testInfo.outputPath(file.suggestedFilename());
+  await file.saveAs(path);
+
+  const offline = await browser.newPage();
+  const { errors } = await openSnapshot(offline, path);
+  await expect(offline.getByRole("radio", { name: "Direct ↓", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  // The switch works offline too (the snapshot holds the tree, not a finished map).
+  await offline.getByRole("radio", { name: "Procedural", exact: true }).click();
+  await expect(offline.getByRole("radio", { name: "Procedural", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  expect(errors).toEqual([]);
+  await offline.close();
+});

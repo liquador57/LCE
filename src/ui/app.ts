@@ -2,7 +2,7 @@
 // generated dungeon to showExplorer(), which owns the canvas, the panels (panels.ts), input
 // and the three levels from then on.
 
-import type { Dungeon, FileNode, Room } from "../core/types";
+import type { Dungeon, FileNode, Layout, Room } from "../core/types";
 import { ENTRANCE_ROOM_ID, basename, dirname } from "../core/paths";
 import { ownGet } from "../core/records";
 import type { FileChamber, RoomInterior } from "../generator/interior";
@@ -31,6 +31,7 @@ import {
 } from "./explorer";
 import { Explored, filterByExplored, mountFogControls, revealMask } from "./fog";
 import { LoadGate } from "./loadGate";
+import { mountLayoutControl, nextLayout } from "./layoutControl";
 import { NOTICE_HOST_CLASS, mountLinkTools, type LinkTools } from "./share";
 import { MINIMAP_SIZE, mountPanels } from "./panels";
 import {
@@ -82,6 +83,19 @@ function startOver(): void {
 export type FogOptions = { key: string; enabled: boolean; onToggle(on: boolean): void };
 
 /** What main.ts gets once the explorer's panels exist: places to put the scan controls, and the live signals feed. */
+/** The layout switch (spec-layouts.md section 8); main.ts regenerates and remounts on a change. */
+export type LayoutOptions = {
+  layout: Layout;
+  /** The user picked `next`; `focusRoom` is the room they were in (or standing on), if any. */
+  onChange(next: Layout, focusRoom: string | undefined): void;
+  /** Start on the overview centred on this room instead of the entrance (after a switch). */
+  focusRoom?: string;
+  /** Put the keyboard focus back on the switch (it had it before the switch rebuilt the explorer). */
+  focusSwitch?: boolean;
+  /** Said once the explorer is up, e.g. "Layout: direct, top-down". */
+  announce?: string;
+};
+
 export type ExplorerApi = {
   /** The top bar's button group. */
   toolbar: HTMLElement;
@@ -120,6 +134,8 @@ export function showExplorer(
   fogOpts?: FogOptions,
   /** Called once the panels exist (main.ts mounts the scan controls and feeds new signals through it). */
   onMounted?: (api: ExplorerApi) => void,
+  /** The layout switch; omitted = no switch. */
+  layoutOpts?: LayoutOptions,
 ): () => void {
   let signals = initialSignals; // replaced as a content scan finds more
   const canvas = document.createElement("canvas");
@@ -131,7 +147,12 @@ export function showExplorer(
   renderer.setTheme(currentTheme()); // high contrast may already be on (saved choice or system setting)
   const stopThemeWatch = onThemeChange(() => renderer.setTheme(currentTheme()));
   const overview = buildOverviewView(dungeon, repoName, signals.features);
-  let state: ExplorerState = initialState(overview.grid, overview.spawn);
+  // After a layout switch, start where the user was: the centre of that room on the new map.
+  const focusRect = dungeon.rooms.find((r) => r.id === layoutOpts?.focusRoom)?.rect;
+  const spawn = focusRect
+    ? { x: focusRect.x + Math.floor(focusRect.w / 2), y: focusRect.y + Math.floor(focusRect.h / 2) }
+    : overview.spawn;
+  let state: ExplorerState = initialState(overview.grid, spawn);
   const views: SceneView[] = [overview];
   const viewData = new WeakMap<SceneView, ViewData>([[overview, { kind: "overview" }]]);
   const zoomOf = new WeakMap<SceneView, number>(); // the zoom each level had when we left it
@@ -168,6 +189,23 @@ export function showExplorer(
         onReset: () => resetExploration(),
       })
     : null;
+  // ---- layout switch ---------------------------------------------------------------------------
+  /** The room the user is in (deepest room level on the stack), or standing on in the overview. */
+  const currentRoomId = (): string | undefined => {
+    for (let i = views.length - 1; i >= 0; i--) {
+      const d = viewData.get(views[i] as SceneView);
+      if (d?.kind === "room") return d.interior.roomId;
+    }
+    return overview.lookup.roomAt(state.player.x, state.player.y)?.roomId;
+  };
+  const switchLayout = (next: Layout): void => layoutOpts?.onChange(next, currentRoomId());
+  if (layoutOpts) {
+    // Bottom-right, beside the status line: the top bar has no room left at common widths.
+    mountLayoutControl(panels.layer, layoutOpts.layout, { onChange: switchLayout });
+    if (layoutOpts.focusSwitch)
+      panels.layer.querySelector<HTMLElement>('.layout-option[aria-checked="true"]')?.focus();
+  }
+
   let fogMask: Uint8Array | null = null; // non-null only while fog is on and the overview is on screen
   let fogStamp: string | null = null; // what the mask was built from; null forces a rebuild
 
@@ -257,8 +295,12 @@ export function showExplorer(
     let items: A11yItem[];
     if (data.kind === "overview") {
       items = overviewItems();
-      const entrance = dungeon.rooms.find((r) => r.kind === "entrance");
-      showDetailsOf(() => (entrance ? [roomTarget(entrance), roomRows(entrance)] : null));
+      // The room the player stands in (after a layout switch: the room they were in), else the entrance.
+      const hereId = overview.lookup.roomAt(state.player.x, state.player.y)?.roomId;
+      const here =
+        (hereId === undefined ? undefined : roomById.get(hereId)) ??
+        dungeon.rooms.find((r) => r.kind === "entrance");
+      showDetailsOf(() => (here ? [roomTarget(here), roomRows(here)] : null));
       panels.clearCode();
     } else if (data.kind === "room") {
       items = buildInteriorItems(data.interior, a11yHandlers);
@@ -292,7 +334,11 @@ export function showExplorer(
     refreshPanels();
   };
   present();
-  say(`${repoName}: walk with WASD or the arrow keys, Enter to go in, / to search, ? for help.`);
+  // After a layout switch, say which layout this is instead of the welcome line.
+  say(
+    layoutOpts?.announce ??
+      `${repoName}: walk with WASD or the arrow keys, Enter to go in, / to search, ? for help.`,
+  );
 
   /** Moves the camera to the player (snapping, so it is fine for prefers-reduced-motion too). */
   const follow = (): void => {
@@ -798,7 +844,9 @@ export function showExplorer(
         if (e.repeat) return;
         if (cmd.what === "legend") panels.toggleLegend();
         else if (cmd.what === "fog") setFog(!fogOn);
-        else {
+        else if (cmd.what === "layout") {
+          if (layoutOpts) switchLayout(nextLayout(layoutOpts.layout));
+        } else {
           minimapShown = !minimapShown;
           panels.toggleMinimap();
           lastMini = null; // repaint when it comes back

@@ -5,9 +5,10 @@ import "./styles.css";
 import { GENERATOR_VERSION, type GenOptions } from "./generator/generate";
 import { bootPlan, defaultSeed, encodeLink, isWellFormedSeed, type LinkState } from "./link/link";
 import { loadDungeon } from "./ui/loadFlow";
-import type { SourceRef } from "./core/types";
+import type { Layout, SourceRef } from "./core/types";
 import { LOCAL_LINK_NOTE, mountHome } from "./ui/home";
-import { showExplorer, type ExplorerApi } from "./ui/app";
+import { showExplorer, type ExplorerApi, type LayoutOptions } from "./ui/app";
+import { layoutAnnouncement } from "./ui/layoutControl";
 import { explorationKey } from "./ui/fog";
 import { ScanFlow } from "./ui/scanFlow";
 import { mountScanUi } from "./ui/scanUi";
@@ -55,6 +56,7 @@ function genOptions(s: Settings): Partial<GenOptions> {
   const options: Partial<GenOptions> = {};
   if (s.rooms !== undefined) options.maxRooms = s.rooms;
   if (s.lab !== undefined) options.labyrinthNames = s.lab;
+  if (s.layout !== undefined) options.layout = s.layout;
   return options;
 }
 
@@ -67,6 +69,7 @@ function linkStateOf(source: SourceRef, s: Settings): LinkState {
   const state: LinkState = { src, seed: s.seed, fog: s.fog, gv: GENERATOR_VERSION };
   if (s.rooms !== undefined) state.rooms = s.rooms;
   if (s.lab !== undefined) state.lab = s.lab;
+  if (s.layout !== undefined) state.layout = s.layout;
   return state;
 }
 
@@ -150,6 +153,8 @@ if (app) {
   function show(
     dungeon: Awaited<ReturnType<WorkerClient["generate"]>>,
     l: NonNullable<typeof loaded>,
+    /** After a layout switch: where to start, whether the switch keeps focus, what to announce. */
+    after?: Pick<LayoutOptions, "focusRoom" | "focusSwitch" | "announce">,
   ): void {
     // Build the link first: if it ever threw, the old map would still be intact instead of a blank page.
     const link = snapshotMode ? null : encodeLink(linkStateOf(l.source, l.settings));
@@ -187,6 +192,11 @@ if (app) {
         explorerApi = api;
         const flow = scanFlow;
         if (flow) flow.attach(mountScanUi(api.toolbar, api.layer, flow.handlers), api.say);
+      },
+      {
+        layout: l.settings.layout ?? "procedural",
+        onChange: (next, focusRoom) => void relayout(next, focusRoom),
+        ...after,
       },
     );
   }
@@ -265,6 +275,34 @@ if (app) {
     }
   }
 
+  /**
+   * Layout switch: regenerate the same repo and seed in another layout (spec-layouts.md
+   * section 8). Fog and explored rooms carry over (they are keyed by room id, not position);
+   * the player starts on the overview centred on the room they were in.
+   */
+  async function relayout(next: Layout, focusRoom: string | undefined): Promise<void> {
+    if (busy || !loaded) return;
+    busy = true;
+    const focusSwitch = document.activeElement?.closest(".layout-switch") != null;
+    try {
+      const settings: Settings = { ...loaded.settings };
+      if (next === "procedural") delete settings.layout;
+      else settings.layout = next;
+      const dungeon = await client.generate(settings.seed, genOptions(settings));
+      loaded = { ...loaded, settings };
+      show(dungeon, loaded, {
+        ...(focusRoom === undefined ? {} : { focusRoom }),
+        focusSwitch,
+        announce: layoutAnnouncement(next),
+      });
+    } catch (e) {
+      console.error("Could not switch the layout", e); // the old map stays on screen
+      explorerApi?.say("Could not switch the layout.");
+    } finally {
+      busy = false;
+    }
+  }
+
   /** Opens the snapshot embedded in this page: everything comes from it, nothing from the network. */
   async function bootSnapshot(json: string): Promise<void> {
     const snap = parseSnapshotData(json);
@@ -280,6 +318,8 @@ if (app) {
       if (snap.options.maxRooms !== undefined) settings.rooms = snap.options.maxRooms;
       if (snap.options.labyrinthNames !== undefined)
         settings.lab = [...snap.options.labyrinthNames];
+      if (snap.options.layout === "down" || snap.options.layout === "right")
+        settings.layout = snap.options.layout;
       const dungeon = await client.generate(settings.seed, genOptions(settings));
       const signals = await client
         .features(Date.now(), settings.lab)
@@ -342,5 +382,6 @@ function withoutSrc(state: LinkState): Settings {
   const s: Settings = { seed: state.seed, fog: state.fog, gv: state.gv };
   if (state.rooms !== undefined) s.rooms = state.rooms;
   if (state.lab !== undefined) s.lab = state.lab;
+  if (state.layout !== undefined) s.layout = state.layout;
   return s;
 }
