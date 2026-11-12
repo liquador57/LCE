@@ -82,6 +82,19 @@ describe("worker handle: local source", () => {
     expect(data.binary).toBeUndefined();
   });
 
+  test("fileChamber turns the file's functions into chests", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, localRequest(1));
+    await send(ctx, posted, { id: 2, type: "generate", seed: "s" });
+    const res = await send(ctx, posted, { id: 3, type: "fileChamber", path: "src/util/strings.ts" });
+    if (res.type !== "ok") throw new Error(JSON.stringify(res));
+    const data = res.data as { chamber: { chests: { name: string; kind: string; line: number }[] } };
+    expect(data.chamber.chests.map((c) => [c.kind, c.name, c.line])).toEqual([
+      ["function", "upper", 2],
+      ["function", "trim", 8],
+    ]);
+  });
+
   test("a binary file yields an empty chamber with binary: true", async () => {
     const { ctx, posted } = makeCtx();
     const png = { path: "logo.png", kind: "file" as const, size: 4 };

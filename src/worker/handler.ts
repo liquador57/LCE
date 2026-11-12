@@ -9,7 +9,7 @@ import { fetchRaw, GithubError, loadGithubTree, parseGithubInput } from "../scan
 import type { LocalFiles } from "../scanner/local";
 import { normalize } from "../scanner/normalize";
 import { BINARY_EXTS, isBinary, scanText, type FileScan, type ScanResults } from "../scanner/contentScan";
-import type { OutlineSymbol } from "../outline/outline";
+import { extractSymbols, langFromExt } from "../outline/outline";
 import { comparePaths } from "../core/paths";
 import { computeFeatures, roomNotes } from "../signals/signals";
 import type { FeaturesData, FileChamberData, LoadSummary, PathsData, Req, Res, RoomInteriorData } from "./protocol";
@@ -50,12 +50,6 @@ export function createState(): WorkerState {
     textCache: new Map(),
     inflight: new Map(),
   };
-}
-
-/** Placeholder: a later task replaces this with real outline extraction. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parameters are the final signature
-function symbolsFor(_text: string, _ext: string): OutlineSymbol[] {
-  return [];
 }
 
 /** An error with a code the UI can switch on. */
@@ -219,7 +213,7 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
       }
       const scan: FileScan = scanText(text);
       const ext = state.nodes.get(req.path)?.ext ?? "";
-      const chamber = generateFileChamber(req.path, scan.lines, symbolsFor(text, ext), scan.todos, seed);
+      const chamber = generateFileChamber(req.path, scan.lines, extractSymbols(text, langFromExt(ext), ext), scan.todos, seed);
       const data: FileChamberData = { chamber, text, scan };
       return data;
     }

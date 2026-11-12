@@ -21,6 +21,8 @@ export default tseslint.config(
       "test-results",
       "playwright-report",
       ".superpowers",
+      // Sample sources for the outline tests: deliberately odd code, not ours to lint.
+      "tests/fixtures/outline",
     ],
   },
   js.configs.recommended,

@@ -54,6 +54,9 @@ test("walk the fixture: map, a11y list, room, file, code view, back up", async (
   // The file's details explain its signals (the dropped fixture was just modified, so it glows).
   await expect(page.locator(".detail-rows", { hasText: "Glow" })).toContainText("Modified in the last 14 days");
 
+  // Outline chests: strings.ts has functions, listed with their kind and line.
+  await expect(page.locator('.place-btn', { hasText: /^Function upper, line 2$/ })).toHaveCount(1);
+
   // A chest or trap button scrolls to and highlights its line.
   await page.locator(".place-btn", { hasText: /^TODO, line \d+$/ }).first().click();
   await expect(page.locator(".code-line.hl")).toHaveCount(1);
