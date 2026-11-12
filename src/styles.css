@@ -21,16 +21,43 @@
   --lce-focus: #f2c866;
 }
 
+/* Type and the one decorative device. Fonts are local only: the CSP and the single-stylesheet
+   snapshot rule out web fonts, so each stack names book faces found on Windows, macOS and Linux.
+   - serif: the title and panel headings, like the lettering on an old map
+   - sans: every control and line of body text
+   - mono: paths and code */
+:root {
+  --lce-serif:
+    "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia,
+    serif;
+  --lce-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --lce-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* Map-frame corners: four L-shaped ticks drawn over an element's corners (background layers,
+     so they need no extra markup). Used on the home drop zone and the floating map panels only. */
+  --tick: color-mix(in srgb, var(--lce-accent) 75%, transparent);
+  --tick-len: 12px;
+  --frame-ticks:
+    linear-gradient(var(--tick), var(--tick)) top left / var(--tick-len) 2px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) top left / 2px var(--tick-len) no-repeat,
+    linear-gradient(var(--tick), var(--tick)) top right / var(--tick-len) 2px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) top right / 2px var(--tick-len) no-repeat,
+    linear-gradient(var(--tick), var(--tick)) bottom left / var(--tick-len) 2px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) bottom left / 2px var(--tick-len) no-repeat,
+    linear-gradient(var(--tick), var(--tick)) bottom right / var(--tick-len) 2px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) bottom right / 2px var(--tick-len) no-repeat;
+}
+
+/* Scrollbars in the panels' colours instead of the platform's light grey */
+* {
+  scrollbar-color: var(--lce-border) transparent;
+  scrollbar-width: thin;
+}
+
 body {
   margin: 0;
   background: var(--lce-bg);
   color: var(--lce-fg);
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  font-family: var(--lce-sans);
 }
 
 #app {
@@ -42,18 +69,54 @@ body {
   justify-content: center;
 }
 
-/* Home screen */
+/* Home screen: the title on a faint tile grid (the dungeon's own grid), fading out from the middle */
+#app:has(> .home-panel)::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--lce-border) 16%, transparent) 1px, transparent 1px),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--lce-border) 16%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 24px 24px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse at center, black 10%, transparent 65%);
+  pointer-events: none;
+}
 .home-panel {
-  width: min(32rem, 100%);
-  text-align: center;
+  position: relative; /* above the grid */
+  width: min(30rem, 100%);
 }
 .home-panel h1 {
-  margin: 0 0 0.25rem;
-  font-size: 1.8rem;
+  margin: 0 0 0.5rem;
+  font-family: var(--lce-serif);
+  font-size: clamp(2.1rem, 6vw, 3rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--lce-fg);
 }
 .tagline {
-  margin: 0 0 1.5rem;
+  margin: 0 0 1.75rem;
+  max-width: 26rem;
   color: var(--lce-muted);
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+/* The local-folder half: a framed drop zone */
+.drop-frame {
+  padding: 1.25rem 1.25rem 1rem;
+  border: 1px dashed color-mix(in srgb, var(--lce-border) 70%, transparent);
+  border-radius: 2px;
+  background: var(--frame-ticks), var(--lce-panel-bg);
+  text-align: center;
+}
+.drop-hint {
+  margin: 0 0 0.75rem;
+  color: var(--lce-fg);
 }
 .row {
   display: flex;
@@ -66,7 +129,7 @@ body {
 input[type="text"] {
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--lce-border);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--lce-input-bg);
   color: inherit;
   font: inherit;
@@ -74,7 +137,7 @@ input[type="text"] {
 button {
   padding: 0.6rem 1rem;
   border: 1px solid var(--lce-border);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--lce-btn-bg);
   color: var(--lce-btn-fg);
   font: inherit;
@@ -85,6 +148,14 @@ button.primary {
   border-color: var(--lce-accent);
   color: var(--lce-primary-fg);
   font-weight: 600;
+}
+/* Hover lifts a button, but never repaints one that is pressed or checked (gold stays gold). */
+button:not(:disabled, [aria-pressed="true"], [aria-checked="true"]):hover {
+  background: var(--lce-hover);
+}
+button.primary:not(:disabled):hover {
+  background: var(--lce-gold);
+  border-color: var(--lce-gold);
 }
 button:disabled,
 input:disabled {
@@ -106,13 +177,25 @@ input:disabled {
 .search-input:focus-visible {
   outline-offset: -3px;
 }
+/* "or" between the two ways in, with a rule on each side */
 .divider {
-  margin: 1rem 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.25rem 0;
   color: var(--lce-muted);
+  font-family: var(--lce-serif);
+  font-style: italic;
+}
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid color-mix(in srgb, var(--lce-border) 60%, transparent);
 }
 .privacy {
-  margin: 1rem 0 0;
-  font-size: 0.9rem;
+  margin: 0.85rem 0 0;
+  font-size: 0.85rem;
   color: var(--lce-muted);
 }
 .progress {
@@ -193,8 +276,21 @@ body.dragging #app {
 }
 .back-btn,
 .tool-btn {
-  padding: 0.35rem 0.75rem;
+  padding: 0.35rem 0.6rem;
   white-space: nowrap;
+}
+/* Top-bar buttons are quiet until hovered; the groups (seed, view, fog) are split by thin rules. */
+.toolbar .tool-btn,
+.back-btn {
+  border-color: color-mix(in srgb, var(--lce-border) 45%, transparent);
+  background: transparent;
+}
+.toolbar > .seed-field,
+.toolbar > .share-wrap + .tool-btn,
+.toolbar > .fog-controls {
+  margin-left: 0.15rem;
+  padding-left: 0.55rem;
+  border-left: 1px solid color-mix(in srgb, var(--lce-border) 45%, transparent);
 }
 .breadcrumb {
   flex: 1;
@@ -218,7 +314,7 @@ body.dragging #app {
   border: 0;
   background: transparent;
   color: var(--lce-gold);
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--lce-mono);
   font-size: 0.9rem;
 }
 .crumb[aria-current="location"] {
@@ -230,7 +326,10 @@ body.dragging #app {
 }
 .toolbar {
   display: flex;
-  gap: 0.4rem;
+  flex: none;
+  max-width: 100%;
+  gap: 0.35rem;
+  overflow-x: auto; /* a last resort on narrow screens: scroll, never cut buttons off */
 }
 
 /* Places list (the accessibility mirror of the canvas) */
@@ -243,15 +342,19 @@ body.dragging #app {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--lce-border);
-  border-radius: 8px;
-  background: var(--lce-panel-bg);
+  border-radius: 2px;
+  background: var(--frame-ticks), var(--lce-panel-bg);
   overflow: hidden;
 }
 .places-toggle {
   border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--lce-border) 45%, transparent);
   border-radius: 0;
   text-align: left;
-  background: var(--lce-btn-bg);
+  background: transparent;
+  color: var(--lce-gold);
+  font-family: var(--lce-serif);
+  font-size: 1rem;
   font-weight: 600;
 }
 .places-toggle::after {
@@ -312,9 +415,17 @@ body.dragging #app {
 .legend-title {
   margin: 0 0 0.4rem;
   font-size: 0.95rem;
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--lce-mono); /* the details title is a path */
   color: var(--lce-gold);
   overflow-wrap: anywhere;
+}
+/* Section names (not paths) are lettered like the map */
+.code-title,
+.legend-title,
+.help-title {
+  font-family: var(--lce-serif);
+  font-size: 1rem;
+  font-weight: 600;
 }
 .details-note {
   margin: 0.4rem 0 0;
@@ -389,10 +500,10 @@ body.dragging #app {
   position: absolute;
   left: 0.75rem;
   bottom: calc(var(--status-h) + 0.6rem);
-  padding: 0.5rem 0.75rem;
+  padding: 0.6rem 0.85rem;
   border: 1px solid var(--lce-border);
-  border-radius: 8px;
-  background: var(--lce-panel-bg);
+  border-radius: 2px;
+  background: var(--frame-ticks), var(--lce-panel-bg);
   font-size: 0.85rem;
 }
 .legend-list {
@@ -415,9 +526,10 @@ body.dragging #app {
   position: absolute;
   right: calc(var(--side-w) + 0.75rem);
   bottom: calc(var(--status-h) + 0.6rem);
+  padding: 4px; /* room for the frame corners around the map */
   border: 1px solid var(--lce-border);
-  border-radius: 4px;
-  background: var(--lce-bg);
+  border-radius: 2px;
+  background: var(--frame-ticks), var(--lce-bg);
   line-height: 0;
   cursor: crosshair;
 }
@@ -443,7 +555,10 @@ body.dragging #app {
   color: var(--lce-fg);
   font-size: 0.9rem;
   pointer-events: none; /* never blocks clicks on the map underneath */
-  padding-right: 11rem; /* room for the layout switch at its right end */
+  padding-right: 10rem; /* room for the layout switch at its right end */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis; /* one line, always: it must not grow under the panels */
 }
 
 /* Narrow screens: the side panel becomes a bottom sheet and the minimap moves to the top right */
@@ -551,7 +666,7 @@ body.dragging #app {
   display: none;
 }
 .seed-input {
-  width: 9.5rem;
+  width: 8rem;
   padding: 0.3rem 0.5rem;
   font-family: ui-monospace, Consolas, monospace;
   font-size: 0.85rem;
@@ -662,7 +777,16 @@ body.dragging #app {
   pointer-events: auto;
 }
 .layout-switch .layout-option {
+  font-variant-emoji: text; /* plain arrows, never a coloured emoji */
+  min-width: 2.2rem;
   padding: 0.15rem 0.6rem;
+  border-radius: 0;
+}
+.layout-switch .layout-option:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.layout-switch .layout-option:last-child {
+  border-radius: 0 4px 4px 0;
 }
 .layout-switch .layout-option + .layout-option {
   margin-left: -1px; /* the buttons share their borders */

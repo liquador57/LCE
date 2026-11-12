@@ -78,6 +78,7 @@ export function mountLayoutControl(
   };
 
   group.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return; // Alt+Left is the browser's Back
     const step =
       e.key === "ArrowRight" || e.key === "ArrowDown"
         ? 1

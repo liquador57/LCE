@@ -94,3 +94,39 @@ test("quick double switch: the checked button always matches the map in the link
     page.getByRole("radiogroup", { name: "Layout" }).locator('[aria-checked="true"]'),
   ).toHaveCount(1);
 });
+
+test("Alt+Arrow on the switch is left to the browser (no layout change)", async ({ page }) => {
+  await loadFixture(page);
+  await radio(page, "Procedural").focus();
+  const prevented = await page.evaluate(() => {
+    const target = document.activeElement as HTMLElement;
+    const e = new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  expect(prevented).toBe(false);
+  await page.waitForTimeout(300);
+  expect(await hash(page)).not.toContain("layout");
+});
+
+test("a pressed toggle stays gold while hovered", async ({ page }) => {
+  await loadFixture(page);
+  const fog = page.getByRole("button", { name: "Fog", exact: true });
+  await fog.click();
+  await fog.hover();
+  const bg = await fog.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const gold = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.color = "var(--lce-gold)";
+    document.body.append(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  });
+  expect(bg).toBe(gold);
+});
