@@ -94,7 +94,7 @@ describe("overview", () => {
     at: () => null,
     chamberAt: () => null,
     roomAt: (x, y) => {
-      if (x <= 4 && y <= 2) return { roomId: "", folder: "", labyrinth: false, center: at(2, 1) };
+      if (x <= 4 && y <= 2) return { roomId: "/", folder: "", labyrinth: false, center: at(2, 1) };
       if (x >= 7 && y <= 2) return { roomId: "src", folder: "src", labyrinth: false, center: at(9, 1) };
       if (x >= 7 && y >= 4) return { roomId: "node_modules", folder: "node_modules", labyrinth: true, center: at(9, 5) };
       return null;
@@ -114,11 +114,11 @@ describe("overview", () => {
     expect(step(door, { type: "move", dx: -1, dy: 0 }, scene).effects).toEqual([]);
   });
 
-  test("interact inside a normal room enters it (the root room has id '')", () => {
+  test("interact inside a normal room enters it (the root room has id '/')", () => {
     const inSrc = initialState(grid, at(9, 1));
     expect(step(inSrc, { type: "interact" }, scene).effects).toEqual([{ type: "enterRoom", roomId: "src" }]);
     const inRoot = initialState(grid, at(2, 1));
-    expect(step(inRoot, { type: "interact" }, scene).effects).toEqual([{ type: "enterRoom", roomId: "" }]);
+    expect(step(inRoot, { type: "interact" }, scene).effects).toEqual([{ type: "enterRoom", roomId: "/" }]);
   });
 
   test("interact inside a labyrinth only selects (labyrinths cannot be entered)", () => {

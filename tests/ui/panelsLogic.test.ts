@@ -47,7 +47,8 @@ describe("breadcrumbSegments", () => {
     ]);
   });
   test("the root room gets a readable label", () => {
-    expect(breadcrumbSegments("r", [overview, { kind: "room", roomId: "" }])[1]?.label).toBe("(root folder)");
+    // The real entrance id (what the generator emits), not an invented "".
+    expect(breadcrumbSegments("r", [overview, { kind: "room", roomId: "/" }])[1]?.label).toBe("(root folder)");
   });
 });
 

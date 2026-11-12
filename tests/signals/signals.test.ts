@@ -113,8 +113,16 @@ describe("isTestFile", () => {
     "tests/x.ts",
     "__tests__/x.js",
     "src/test/x.ts",
+    // Folder names match in any letter case (.NET uses `Tests/`), and spec folders count (Ruby, JS).
+    "Tests/FooTests.cs",
+    "Tests/Foo.cs",
+    "src/Test/x.cs",
+    "__TESTS__/x.js",
+    "spec/foo_spec.rb",
+    "spec/models/user.rb",
+    "Specs/x.rb",
   ])("%s is a test file", (p) => expect(isTestFile(p)).toBe(true));
-  test.each(["contest.ts", "latest.md", "src/a.ts", "README.md", "attest/x.ts"])("%s is not", (p) =>
+  test.each(["contest.ts", "latest.md", "src/a.ts", "README.md", "attest/x.ts", "inspector/x.ts", "specimen/x.ts", "spec.ts"])("%s is not", (p) =>
     expect(isTestFile(p)).toBe(false),
   );
 });

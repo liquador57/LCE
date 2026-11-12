@@ -59,7 +59,7 @@ export type CellInfo =
 
 /** An overview room as the explorer needs to know it. */
 export type RoomInfo = {
-  roomId: string; // "" for the repo root
+  roomId: string; // ENTRANCE_ROOM_ID ("/") for the repo root
   /** The room's primary folder path (what "select" reports). */
   folder: string;
   /** Labyrinths can be selected but never entered. */

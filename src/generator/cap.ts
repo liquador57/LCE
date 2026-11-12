@@ -1,4 +1,4 @@
-import { comparePaths } from "../core/paths";
+import { ENTRANCE_ROOM_ID, comparePaths } from "../core/paths";
 import type { Room } from "../core/types";
 import type { FolderNode } from "./folders";
 
@@ -93,7 +93,7 @@ export function capRooms(root: FolderNode, maxRooms: number): RoomGroup[] {
       : { fileCount: f.files.length, bytes: f.files.reduce((s, x) => s + x.size, 0) };
     const work: Work = {
       group: {
-        id: isRoot ? "/" : f.path,
+        id: isRoot ? ENTRANCE_ROOM_ID : f.path,
         folders: [f.path],
         kind: isRoot ? "entrance" : f.labyrinth ? "labyrinth" : "room",
         ...own,

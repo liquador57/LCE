@@ -3,7 +3,8 @@
 // and the three levels from then on.
 
 import type { Dungeon, FileNode, Room } from "../core/types";
-import { basename, dirname } from "../core/paths";
+import { ENTRANCE_ROOM_ID, basename, dirname } from "../core/paths";
+import { ownGet } from "../core/records";
 import type { FileChamber, RoomInterior } from "../generator/interior";
 import { drawMinimap, minimapLayout, minimapTileAt } from "../render/minimap";
 import { Renderer } from "../render/renderer";
@@ -148,7 +149,7 @@ export function showExplorer(
       : roomSignalRows(signals.features, room.folders, room.kind === "entrance" ? signals.notes : []);
   const fileRows = (path: string): [string, string][] => {
     const node = fileIndex.get(path);
-    return node ? fileSignalRows(signals.features[path] ?? [], node) : [];
+    return node ? fileSignalRows(ownGet(signals.features, path) ?? [], node) : [];
   };
   const fileTarget = (path: string): DetailsTarget | null => {
     const node = fileIndex.get(path);
@@ -163,7 +164,7 @@ export function showExplorer(
       const id = data.interior.roomId;
       return announceEnter({
         kind: "room",
-        name: id === "" ? repoName : id,
+        name: id === ENTRANCE_ROOM_ID ? repoName : id,
         files: data.interior.chambers.length + data.interior.shelf.length,
         exits: data.interior.exits.length,
       });
@@ -368,7 +369,7 @@ export function showExplorer(
   async function enterFile(path: string): Promise<void> {
     const roomId = state.level.kind === "overview" ? "" : state.level.roomId;
     const data = await client.fileChamber(path);
-    descend({ kind: "file", roomId, path }, buildChamberView(data.chamber, signals.features[path] ?? []), {
+    descend({ kind: "file", roomId, path }, buildChamberView(data.chamber, ownGet(signals.features, path) ?? []), {
       kind: "file",
       chamber: data.chamber,
       text: data.text,
@@ -412,7 +413,7 @@ export function showExplorer(
       } else if (data.kind === "room") {
         view.entities = buildInteriorView(data.interior, signals.features).entities;
       } else if (data.kind === "file") {
-        view.entities = buildChamberView(data.chamber, signals.features[data.chamber.path] ?? []).entities;
+        view.entities = buildChamberView(data.chamber, ownGet(signals.features, data.chamber.path) ?? []).entities;
       }
     }
     if (current() === overview) {
@@ -516,7 +517,7 @@ export function showExplorer(
         noteFiles(interior.files);
         descend({ kind: "room", roomId: room.id }, buildInteriorView(interior.interior, signals.features), { kind: "room", interior: interior.interior });
         if (chamber) {
-          descend({ kind: "file", roomId: room.id, path }, buildChamberView(chamber.chamber, signals.features[path] ?? []), {
+          descend({ kind: "file", roomId: room.id, path }, buildChamberView(chamber.chamber, ownGet(signals.features, path) ?? []), {
             kind: "file",
             chamber: chamber.chamber,
             text: chamber.text,

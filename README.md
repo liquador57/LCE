@@ -168,6 +168,10 @@ typecheck, unit tests and the build; pushes to `main` also deploy to GitHub Page
   files (20 MB at most): text files in outlined languages first, then largest first. Traps outside
   that subset only appear once you open the file. Local folders scan every text file up to 2 MB.
 - Only public repositories work (no private repos, no authentication).
+- **Folders picked through the fallback differ slightly.** Browsers without the File System Access API
+  (Firefox, Safari) use a plain file input, which never reports empty folders. The same folder can
+  therefore give a slightly different map there than when dropped, or picked in Chrome/Edge, where
+  empty folders still appear as rooms.
 
 ## Development
 

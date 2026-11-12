@@ -3,7 +3,7 @@
 // Kept apart from panels.ts so it can be unit tested without a browser.
 
 import { formatSize } from "../core/format";
-import { basename, dirname } from "../core/paths";
+import { ENTRANCE_ROOM_ID, basename, dirname } from "../core/paths";
 import type { FileNode } from "../core/types";
 import type { EntityKind } from "../render/glyphs";
 import { explainFeature, type Feature } from "../signals/signals";
@@ -30,7 +30,7 @@ export const ROOT_FOLDER_LABEL = "(root folder)";
 export function breadcrumbSegments(repoName: string, levels: readonly Level[]): BreadcrumbSegment[] {
   return levels.map((level, depth) => {
     if (level.kind === "overview") return { label: repoName, depth };
-    if (level.kind === "room") return { label: level.roomId === "" ? ROOT_FOLDER_LABEL : level.roomId, depth };
+    if (level.kind === "room") return { label: level.roomId === ENTRANCE_ROOM_ID ? ROOT_FOLDER_LABEL : level.roomId, depth };
     return { label: basename(level.path), depth };
   });
 }

@@ -4,6 +4,7 @@
 // generator output, so it is unit tested.
 
 import { basename, dirname } from "../core/paths";
+import { ownGet } from "../core/records";
 import type { Dungeon } from "../core/types";
 import type { FileChamber, RoomInterior } from "../generator/interior";
 import type { Feature } from "../signals/signals";
@@ -143,7 +144,7 @@ export function buildInteriorView(interior: RoomInterior, features: Record<strin
     const { x, y, w, h } = c.rect;
     // The floor row farthest from the door, so glyphs never sit in the doorway.
     const row = c.door.y === y ? y + h - 2 : y + 1;
-    (features[c.path] ?? [])
+    (ownGet(features, c.path) ?? [])
       .slice(0, Math.min(2, w - 2)) // a 3x3 chamber has a one-cell floor
       .forEach((f, i) => entities.push(featureEntity(f, x + 1 + i, row)));
   }

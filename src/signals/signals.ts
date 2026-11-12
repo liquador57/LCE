@@ -5,6 +5,7 @@
 
 import { formatSize } from "../core/format";
 import { DEFAULT_LABYRINTHS, isInLabyrinth } from "../core/labyrinths";
+import { ownGet, pathRecord } from "../core/records";
 import { basename, comparePaths } from "../core/paths";
 import type { FileNode, FileTree } from "../core/types";
 import { langFromExt } from "../outline/outline";
@@ -31,8 +32,8 @@ const MIN_FILES_FOR_BOSS = 5;
 
 // ---- test files -----------------------------------------------------------------------------
 
-/** Folder names that mark everything inside them as tests. */
-const TEST_DIRS: ReadonlySet<string> = new Set(["test", "tests", "__tests__"]);
+/** Folder names (compared in lower case, so .NET's `Tests/` counts) that mark everything inside them as tests. */
+const TEST_DIRS: ReadonlySet<string> = new Set(["test", "tests", "__tests__", "spec", "specs"]);
 
 /** File name without its last extension: "a.test.ts" -> "a.test". */
 function stemOf(path: string): string {
@@ -57,12 +58,12 @@ function stripTestAffix(stem: string): string {
 /**
  * True for names and places that mean "this is a test":
  * `a.test.ts`, `a.spec.js`, `test_a.py`, `a_test.py`, `a_test.go`, `ATest.java`, `ATests.cs`,
- * and anything inside a `test`, `tests` or `__tests__` folder.
+ * and anything inside a `test`, `tests`, `__tests__`, `spec` or `specs` folder (any letter case).
  */
 export function isTestFile(path: string): boolean {
   const segments = path.split("/");
   segments.pop(); // the file name itself is not a folder
-  if (segments.some((s) => TEST_DIRS.has(s))) return true;
+  if (segments.some((s) => TEST_DIRS.has(s.toLowerCase()))) return true;
   return stripTestAffix(stemOf(path)) !== stemOf(path);
 }
 
@@ -131,7 +132,7 @@ export function computeFeatures(
 
   // Traps: straight from the content scan.
   for (const node of outside) {
-    const todos = scan[node.path]?.todos.length ?? 0;
+    const todos = ownGet(scan, node.path)?.todos.length ?? 0;
     if (todos > 0) traps.set(node.path, { kind: "trap", count: todos });
   }
 
@@ -165,7 +166,7 @@ export function computeFeatures(
     });
   }
 
-  const out: Record<string, Feature[]> = {};
+  const out = pathRecord<Feature[]>(); // paths like "__proto__" must be ordinary keys
   for (const group of [bosses, traps, monsters, ages, labyrinths]) {
     for (const [path, feature] of group) (out[path] ??= []).push(feature);
   }

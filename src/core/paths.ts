@@ -1,5 +1,8 @@
 // Path helpers. Paths use forward slashes with no leading "./".
 
+/** The id of the entrance room (the repo's root folder). No real folder path can be "/", so it never clashes. */
+export const ENTRANCE_ROOM_ID = "/";
+
 /** Code-unit order (plain < and >), never locale-aware, so every machine sorts alike. */
 export function comparePaths(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;

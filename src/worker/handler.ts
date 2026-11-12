@@ -19,7 +19,8 @@ import {
 } from "../scanner/contentScan";
 import { extractSymbols, langFromExt } from "../outline/outline";
 import { comparePaths } from "../core/paths";
-import { isInLabyrinth } from "../core/labyrinths";
+import { DEFAULT_LABYRINTHS, isInLabyrinth } from "../core/labyrinths";
+import { ownGet, pathRecord } from "../core/records";
 import { computeFeatures, roomNotes } from "../signals/signals";
 import type {
   FeaturesData,
@@ -55,6 +56,8 @@ export type WorkerState = {
   /** Folder tree of the current dungeon, by folder path (filled by `generate`). */
   folders: Map<string, FolderNode>;
   dungeon: Dungeon | null;
+  /** The labyrinth names the current dungeon was generated with (they decide what search may show). */
+  labyrinthNames: readonly string[];
   scan: ScanResults;
   /** Insertion order = recency (a hit is deleted and re-inserted). */
   textCache: Map<string, string>;
@@ -79,7 +82,8 @@ export function createState(): WorkerState {
     nodes: new Map(),
     folders: new Map(),
     dungeon: null,
-    scan: {},
+    labyrinthNames: DEFAULT_LABYRINTHS,
+    scan: pathRecord(),
     textCache: new Map(),
     inflight: new Map(),
     offline: false,
@@ -121,7 +125,8 @@ function setSource(state: WorkerState, tree: FileTree, localFiles: LocalFiles | 
   state.nodes = new Map(tree.nodes.filter((n) => n.type !== "dir").map((n) => [n.path, n]));
   state.folders = new Map();
   state.dungeon = null;
-  state.scan = {};
+  state.labyrinthNames = DEFAULT_LABYRINTHS;
+  state.scan = pathRecord();
   state.textCache.clear();
   state.offline = false;
   state.embedded = new Map();
@@ -247,7 +252,7 @@ async function runScan(req: Extract<Req, { type: "scan" }>, ctx: Ctx): Promise<S
   state.inflight.set(req.id, ac);
 
   const summary: ScanSummary = { scanned: 0, skipped: 0, failed: 0 };
-  let batch: ScanResults = {}; // results not yet posted
+  let batch: ScanResults = pathRecord(); // results not yet posted
   let done = 0; // targets handled so far (scanned, skipped or failed)
   let flushedAt = 0;
   let limited = false; // GitHub said "too many requests"
@@ -262,7 +267,7 @@ async function runScan(req: Extract<Req, { type: "scan" }>, ctx: Ctx): Promise<S
     if (Object.keys(batch).length > 0) {
       Object.assign(state.scan, batch);
       ctx.post({ id: req.id, type: "scanUpdate", results: batch });
-      batch = {};
+      batch = pathRecord();
     }
     ctx.post({ id: req.id, type: "progress", stage: "scan", done, total });
   };
@@ -395,6 +400,7 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
       const root = buildFolderTree(state.tree, names, src.kind === "github" ? src.repo : src.name);
       state.folders = indexFolders(root);
       state.dungeon = dungeon;
+      state.labyrinthNames = names;
       return dungeon;
     }
 
@@ -410,11 +416,13 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
     }
 
     case "fileChamber": {
+      // Labyrinth contents are sealed: even when small `rooms=` merged a labyrinth into an ordinary room.
+      if (isInLabyrinth(req.path, state.labyrinthNames)) throw new HandlerError("not_found", `Sealed: ${req.path}`);
       const { text, binary, unavailable } = await readText(req.id, req.path, ctx);
       const seed = state.dungeon?.seed ?? "";
       if (unavailable) {
         // Snapshot without file contents: the saved scan still gives the line count and the TODO traps.
-        const scan = state.scan[req.path] ?? { lines: 0, todos: [] };
+        const scan = ownGet(state.scan, req.path) ?? { lines: 0, todos: [] };
         const data: FileChamberData = {
           chamber: generateFileChamber(req.path, scan.lines, [], scan.todos, seed),
           text: "",
@@ -441,11 +449,10 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
 
     case "paths": {
       if (!state.tree || !state.dungeon) throw new HandlerError("no_source", "Generate a dungeon first.");
-      // A labyrinth is one sealed room: its folder is searchable, what is inside it is not.
-      const sealed = state.dungeon.rooms
-        .filter((r) => r.kind === "labyrinth")
-        .flatMap((r) => r.folders.map((f) => f + "/"));
-      const visible = (path: string): boolean => !sealed.some((prefix) => path.startsWith(prefix));
+      // A labyrinth is sealed: its folder is searchable, what is inside it is not. This goes by the folder
+      // names the dungeon was generated with, not by room kind: capRooms can merge a labyrinth into another
+      // room (small `rooms=`), and its contents must stay hidden then too.
+      const visible = (path: string): boolean => !isInLabyrinth(path, state.labyrinthNames);
       const files = [...state.nodes.keys()].filter(visible).sort(comparePaths);
       const dirs = state.tree.nodes
         .filter((n) => n.type === "dir" && visible(n.path))
@@ -475,7 +482,7 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
 
     case "loadSnapshot": {
       const summary = setSource(state, req.data.tree, null);
-      state.scan = { ...req.data.scan };
+      state.scan = Object.assign(pathRecord<FileScan>(), req.data.scan);
       state.offline = true;
       state.embedded = new Map(Object.entries(req.data.texts ?? {}));
       return summary;
