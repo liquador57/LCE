@@ -36,6 +36,7 @@ const room = (id: string, x: number, y: number, w = 7, h = 7): Room => ({
 const dungeon: Dungeon = {
   generatorVersion: 1,
   seed: "s",
+  layout: "procedural",
   rooms: [room("a", 0, 0), room("b", 30, 0), room("c", 60, 0)],
   corridors: [
     {

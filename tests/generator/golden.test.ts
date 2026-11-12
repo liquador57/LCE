@@ -16,8 +16,16 @@ describe("golden determinism", () => {
     expect(deriveRng("s", "a").next()).toBe(0.8734900690615177);
   });
 
-  it("generate(fixtureTree, 'golden-1') hashes to the pinned value", () => {
-    const tree = normalize(fixtureEntries(), { kind: "local", name: "fixture" });
-    expect(fnv1a(JSON.stringify(generate(tree, "golden-1")))).toBe(2434588943);
-  });
+  // GENERATOR_VERSION 2 (layout modes), one hash per layout.
+  it.each([
+    ["procedural", 2361783719],
+    ["down", 3860364184],
+    ["right", 2565729132],
+  ] as const)(
+    "generate(fixtureTree, 'golden-1', %s) hashes to the pinned value",
+    (layout, hash) => {
+      const tree = normalize(fixtureEntries(), { kind: "local", name: "fixture" });
+      expect(fnv1a(JSON.stringify(generate(tree, "golden-1", { layout })))).toBe(hash);
+    },
+  );
 });

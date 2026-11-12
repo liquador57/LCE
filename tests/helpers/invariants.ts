@@ -162,3 +162,76 @@ export function checkInterior(i: RoomInterior): string[] {
   });
   return out;
 }
+
+/**
+ * For layouts that allow the rare crossing (procedural, user-approved): every tile shared by
+ * two halls must be a clean crossroads. One hall passes straight through it horizontally, the
+ * other straight through vertically, and no two shared tiles are next to each other (so no
+ * hall runs along or merges into another). Returns one string per bad crossing.
+ */
+export function checkCrossings(d: Dungeon): string[] {
+  const out: string[] = [];
+  // For each tile: the direction each hall passes through it ("h", "v" or "turn"/"end").
+  const passes = new Map<string, { hall: string; from: string; dir: string }[]>();
+  for (const c of d.corridors) {
+    const name = `${c.from}→${c.to}`;
+    c.tiles.forEach(([x, y], i) => {
+      const a = c.tiles[i - 1];
+      const b = c.tiles[i + 1];
+      let dir = "end";
+      if (a && b) {
+        if (a[1] === y && b[1] === y) dir = "h";
+        else if (a[0] === x && b[0] === x) dir = "v";
+        else dir = "turn";
+      }
+      const k = key(x, y);
+      const list = passes.get(k) ?? [];
+      list.push({ hall: name, from: c.from, dir });
+      passes.set(k, list);
+    });
+  }
+  const shared = new Set<string>();
+  for (const [k, list] of passes) {
+    // Halls from the same parent may share a trunk; only different parents' halls cross.
+    if (new Set(list.map((p) => p.from)).size < 2) continue;
+    const firstOf = new Map<string, { hall: string; from: string; dir: string }>();
+    for (const p of list) if (!firstOf.has(p.from)) firstOf.set(p.from, p);
+    if (firstOf.size > 2) {
+      out.push(`crossing at ${k} joins halls from ${firstOf.size} parents`);
+      continue;
+    }
+    list.splice(0, list.length, ...firstOf.values());
+    shared.add(k);
+    const dirs = list.map((p) => p.dir).sort();
+    if (list.length !== 2 || dirs[0] !== "h" || dirs[1] !== "v")
+      out.push(
+        `crossing at ${k} is not a straight crossroads: ${list.map((p) => `${p.hall} ${p.dir}`).join(", ")}`,
+      );
+  }
+  for (const k of shared) {
+    const [x, y] = k.split(",").map(Number) as [number, number];
+    if (shared.has(key(x + 1, y)) || shared.has(key(x, y + 1)))
+      out.push(`crossings at ${k} and a neighbour: halls run along each other`);
+  }
+  return out;
+}
+
+/**
+ * Rooms keep at least `min` empty tiles between them (also diagonally), so halls always
+ * have space to pass with a free tile on each side.
+ */
+export function checkRoomGaps(d: Dungeon, min: number): string[] {
+  const out: string[] = [];
+  const rs = d.rooms;
+  for (let i = 0; i < rs.length; i++) {
+    const a = (rs[i] as Room).rect;
+    for (let j = i + 1; j < rs.length; j++) {
+      const b = (rs[j] as Room).rect;
+      const gapX = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+      const gapY = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
+      if (Math.max(gapX, gapY) < min)
+        out.push(`rooms ${rs[i]?.id} and ${rs[j]?.id} are closer than ${min} tiles`);
+    }
+  }
+  return out;
+}

@@ -47,6 +47,7 @@ export type Room = {
 export type Dungeon = {
   generatorVersion: number;
   seed: string;
+  layout: Layout;
   rooms: Room[];
   corridors: { from: string; to: string; tiles: [number, number][] }[];
   bounds: { w: number; h: number };

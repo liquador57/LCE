@@ -31,8 +31,9 @@ const overlaps = (a: Rect, b: Rect, margin: number): boolean =>
   b.y < a.y + a.h + margin;
 
 describe("generate", () => {
-  it("exposes version 1 and default options", () => {
-    expect(GENERATOR_VERSION).toBe(1);
+  it("exposes version 2 and default options", () => {
+    expect(GENERATOR_VERSION).toBe(2);
+    expect(DEFAULT_OPTIONS.layout).toBe("procedural");
     expect(DEFAULT_OPTIONS.maxRooms).toBe(400);
     expect(DEFAULT_OPTIONS.labyrinthNames).toContain("node_modules");
   });
@@ -44,7 +45,7 @@ describe("generate", () => {
       it("same seed gives byte-identical JSON", () => {
         expect(JSON.stringify(generate(make(), "seed-a"))).toBe(JSON.stringify(d));
         expect(d.seed).toBe("seed-a");
-        expect(d.generatorVersion).toBe(1);
+        expect(d.generatorVersion).toBe(2);
       });
 
       it("different seed gives different rects but the same room ids", () => {
@@ -185,57 +186,55 @@ describe("generate", () => {
     expect(noLab.rooms.some((r) => r.kind === "labyrinth")).toBe(false);
   });
 
-  it("adding one file in a leaf folder A leaves >= 90% of other rooms in place", () => {
-    const tree = synthTree();
-    const base = generate(tree, "stable");
-    const byId = new Map(base.rooms.map((r) => [r.id, r]));
-
-    // Candidate A's: leaf rooms (no child rooms) whose side length grows when they
-    // gain a file, so the change really disturbs the layout. (For other leaves the
-    // map is trivially unchanged.) We try every such leaf, not a hand-picked one.
-    const parents = new Set(base.rooms.map((r) => r.parent));
-    const side = (n: number): number => clamp(5, 15, 4 + Math.round(Math.sqrt(n)));
-    const candidates = base.rooms.filter(
-      (r) => r.kind === "room" && !parents.has(r.id) && side(r.fileCount + 1) !== side(r.fileCount),
-    );
-    expect(candidates.length).toBeGreaterThanOrEqual(5);
-
-    // Compare positions relative to the entrance: the final "translate to (0,0)" step
-    // shifts the whole map if one edge room moves, which is not a layout change.
-    const rel = (d: Dungeon): Map<string, string> => {
-      const e = (d.rooms.find((r) => r.id === "/") as Room).rect;
-      return new Map(
-        d.rooms.map((r) => [r.id, `${r.rect.x - e.x},${r.rect.y - e.y},${r.rect.w},${r.rect.h}`]),
+  // Tree layouts move siblings when one subtree grows (spec-layouts.md); what must hold is that
+  // every subtree NOT containing the change keeps its exact internal shape.
+  it.each(["procedural", "down"] as const)(
+    "%s: adding one file in leaf A leaves every subtree without A unchanged inside",
+    (layout) => {
+      const tree = synthTree();
+      const base = generate(tree, "stable", { layout });
+      const byId = new Map(base.rooms.map((r) => [r.id, r]));
+      const parents = new Set(base.rooms.map((r) => r.parent));
+      const side = (n: number): number => clamp(5, 15, 4 + Math.round(Math.sqrt(n)));
+      const candidates = base.rooms.filter(
+        (r) =>
+          r.kind === "room" && !parents.has(r.id) && side(r.fileCount + 1) !== side(r.fileCount),
       );
-    };
-    const before = rel(base);
+      expect(candidates.length).toBeGreaterThanOrEqual(5);
 
-    const ratios = candidates.map((a) => {
-      const entries: RawEntry[] = tree.nodes.map((n) => ({
-        path: n.path,
-        kind: n.type,
-        size: n.size,
-      }));
-      entries.push({ path: `${a.id}/zz-added.ts`, kind: "file", size: 123 });
-      const after = rel(generate(normalize(entries, tree.source), "stable"));
-      // A and its ancestors may legitimately change; everything else should mostly stay.
-      const exempt = new Set<string>();
-      for (
-        let cur: Room | undefined = a;
-        cur;
-        cur = cur.parent ? byId.get(cur.parent) : undefined
-      ) {
-        exempt.add(cur.id);
+      /** Each room's rect relative to its parent's, plus its size. */
+      const shape = (d: Dungeon): Map<string, string> => {
+        const rect = new Map(d.rooms.map((r) => [r.id, r.rect]));
+        return new Map(
+          d.rooms.map((r) => {
+            const p = r.parent === undefined ? r.rect : (rect.get(r.parent) as Rect);
+            return [r.id, `${r.rect.x - p.x},${r.rect.y - p.y},${r.rect.w},${r.rect.h}`];
+          }),
+        );
+      };
+      const before = shape(base);
+      for (const a of candidates.slice(0, 8)) {
+        const entries: RawEntry[] = tree.nodes.map((n) => ({
+          path: n.path,
+          kind: n.type,
+          size: n.size,
+        }));
+        entries.push({ path: `${a.id}/zz-added.ts`, kind: "file", size: 123 });
+        const after = shape(generate(normalize(entries, tree.source), "stable", { layout }));
+        // A and its ancestors may change, and so may the children of A's ancestors
+        // (siblings shift along); everything below an untouched room may not.
+        const touched = new Set<string>();
+        for (
+          let cur: Room | undefined = a;
+          cur;
+          cur = cur.parent ? byId.get(cur.parent) : undefined
+        )
+          touched.add(cur.id);
+        for (const r of base.rooms) {
+          if (touched.has(r.id) || r.parent === undefined || touched.has(r.parent)) continue;
+          expect(after.get(r.id), `${r.id} after growing ${a.id}`).toBe(before.get(r.id));
+        }
       }
-      const others = base.rooms.filter((r) => !exempt.has(r.id));
-      return others.filter((r) => before.get(r.id) === after.get(r.id)).length / others.length;
-    });
-
-    // Growth placement cascades: a room bumped by A's bigger footprint drags its own
-    // subtree along. On average >= 90% of rooms stay put; an unlucky shallow A can
-    // displace more (worst seen for this tree: ~72%), so the floor is looser.
-    const mean = ratios.reduce((s, x) => s + x, 0) / ratios.length;
-    expect(mean).toBeGreaterThanOrEqual(0.9);
-    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(0.6);
-  });
+    },
+  );
 });

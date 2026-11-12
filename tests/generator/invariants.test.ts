@@ -22,6 +22,7 @@ const room = (id: string, x: number, y: number, doors: Room["doors"], parent?: s
 const dungeon = (rooms: Room[], corridors: Dungeon["corridors"]): Dungeon => ({
   generatorVersion: 2,
   seed: "t",
+  layout: "procedural",
   rooms,
   corridors,
   bounds: { w: 40, h: 40 },
