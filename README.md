@@ -14,7 +14,7 @@ interface; the game-like touches exist to serve that.
 
 ## Try it
 
-- **Hosted:** `https://<your-user>.github.io/<repo>/` (TODO for the repo owner: fill in once GitHub Pages is on)
+- **Hosted:** <https://liquador57.github.io/lce/>
 - **Locally:**
 
   ```sh
