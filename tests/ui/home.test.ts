@@ -4,7 +4,9 @@ import { PRIVACY_LINE, describeError, readingText } from "../../src/ui/home";
 describe("describeError", () => {
   test("maps known codes to the specified sentences", () => {
     expect(describeError("not_found", "x")).toBe("Repository not found or private.");
-    expect(describeError("not_found", "Repository not found or private")).toBe("Repository not found or private.");
+    expect(describeError("not_found", "Repository not found or private")).toBe(
+      "Repository not found or private.",
+    );
     // A missing branch/tag/commit: the scanner's message mentions the ref.
     expect(describeError("not_found", "Repository or ref not found")).toBe(
       "Repository or ref not found (or the repository is private).",
@@ -15,7 +17,9 @@ describe("describeError", () => {
   test("rate_limited mentions the local reset time", () => {
     const resetAt = Date.UTC(2024, 0, 1, 12, 34);
     const text = describeError("rate_limited", "x", resetAt);
-    expect(text).toMatch(/^GitHub rate limit reached\. Try again after \d{2}:\d{2}, or drop a local clone of the repo\.$/);
+    expect(text).toMatch(
+      /^GitHub rate limit reached\. Try again after \d{2}:\d{2}, or drop a local clone of the repo\.$/,
+    );
   });
 
   test("rate_limited never prints 24:xx for the first minutes after midnight", () => {
@@ -28,11 +32,15 @@ describe("describeError", () => {
   });
 
   test("a dead worker tells the user to reload", () => {
-    expect(describeError("worker_failed", "x")).toBe("Something went wrong loading the explorer. Reload the page.");
+    expect(describeError("worker_failed", "x")).toBe(
+      "Something went wrong loading the explorer. Reload the page.",
+    );
   });
 
   test("other codes show the message", () => {
-    expect(describeError("bad_input", "Enter a GitHub repo like owner/repo")).toBe("Enter a GitHub repo like owner/repo");
+    expect(describeError("bad_input", "Enter a GitHub repo like owner/repo")).toBe(
+      "Enter a GitHub repo like owner/repo",
+    );
     expect(describeError("internal", "boom")).toBe("boom");
   });
 

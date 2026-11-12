@@ -15,7 +15,12 @@ const DEBOUNCE_MS = 80;
 const MAX_RESULTS = 20;
 
 /** Appends `path` to `li`, wrapping runs of matched characters in <b>. */
-function renderPath(li: HTMLElement, path: string, isDir: boolean, positions: readonly number[] | null): void {
+function renderPath(
+  li: HTMLElement,
+  path: string,
+  isDir: boolean,
+  positions: readonly number[] | null,
+): void {
   const hit = new Set(positions ?? []);
   let run = "";
   let runHit = false;
@@ -48,7 +53,8 @@ export function openSearch(
 ): SearchOverlay {
   const all = [...index.dirs, ...index.files];
   const dirs = new Set(index.dirs);
-  const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const previousFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
   const backdrop = document.createElement("div");
   backdrop.className = "search-backdrop";

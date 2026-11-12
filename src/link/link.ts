@@ -40,9 +40,15 @@ const SHA = /^[0-9a-f]{40}$/;
  */
 export function encodeLink(s: LinkState): string {
   const src = s.src.kind === "local" ? "local" : `gh:${s.src.owner}/${s.src.repo}@${s.src.sha}`;
-  const parts = [`src=${src}`, `seed=${encodeURIComponent(s.seed)}`, `fog=${s.fog ? 1 : 0}`, `gv=${s.gv}`];
+  const parts = [
+    `src=${src}`,
+    `seed=${encodeURIComponent(s.seed)}`,
+    `fog=${s.fog ? 1 : 0}`,
+    `gv=${s.gv}`,
+  ];
   if (s.rooms !== undefined) parts.push(`rooms=${s.rooms}`);
-  if (s.lab !== undefined && s.lab.length > 0) parts.push(`lab=${s.lab.map(encodeURIComponent).join(",")}`);
+  if (s.lab !== undefined && s.lab.length > 0)
+    parts.push(`lab=${s.lab.map(encodeURIComponent).join(",")}`);
   return "#" + parts.join("&");
 }
 
@@ -76,7 +82,8 @@ function parseSrc(raw: string): LinkState["src"] | { error: string } {
   const m = /^gh:([^/@]+)\/([^/@]+)@(.*)$/.exec(raw);
   if (!m) return { error: "The link's source is not understood." };
   const [, owner = "", repo = "", sha = ""] = m;
-  if (!NAME.test(owner) || !NAME.test(repo)) return { error: "The link names an invalid GitHub repository." };
+  if (!NAME.test(owner) || !NAME.test(repo))
+    return { error: "The link names an invalid GitHub repository." };
   if (!SHA.test(sha)) return { error: "The link's commit must be a 40-character hex SHA." };
   return { kind: "gh", owner, repo, sha };
 }
@@ -94,20 +101,23 @@ export function decodeLink(hash: string): LinkState | { error: string } {
   if (rawSeed === undefined || rawSeed === "") return { error: "The link has no seed." };
   const seed = unescapeOrNull(rawSeed);
   if (seed === null) return { error: "The link's seed is not valid text." };
-  if (seed.length > MAX_SEED_LENGTH) return { error: `The link's seed is longer than ${MAX_SEED_LENGTH} characters.` };
+  if (seed.length > MAX_SEED_LENGTH)
+    return { error: `The link's seed is longer than ${MAX_SEED_LENGTH} characters.` };
 
   const fogRaw = p.get("fog");
   if (fogRaw !== "0" && fogRaw !== "1") return { error: "The link's fog setting must be 0 or 1." };
 
   const gvRaw = p.get("gv");
-  if (gvRaw === undefined || !/^[1-9]\d*$/.test(gvRaw)) return { error: "The link's generator version is missing or invalid." };
+  if (gvRaw === undefined || !/^[1-9]\d*$/.test(gvRaw))
+    return { error: "The link's generator version is missing or invalid." };
 
   const state: LinkState = { src, seed, fog: fogRaw === "1", gv: Number(gvRaw) };
 
   const roomsRaw = p.get("rooms");
   if (roomsRaw !== undefined) {
     const rooms = /^\d{1,4}$/.test(roomsRaw) ? Number(roomsRaw) : 0;
-    if (rooms < 1 || rooms > MAX_ROOMS) return { error: `The link's room limit must be a whole number from 1 to ${MAX_ROOMS}.` };
+    if (rooms < 1 || rooms > MAX_ROOMS)
+      return { error: `The link's room limit must be a whole number from 1 to ${MAX_ROOMS}.` };
     state.rooms = rooms;
   }
 
@@ -116,7 +126,8 @@ export function decodeLink(hash: string): LinkState | { error: string } {
     const lab: string[] = [];
     for (const piece of labRaw.split(",")) {
       const name = unescapeOrNull(piece);
-      if (name === null || name === "") return { error: "The link's labyrinth list has an empty or invalid name." };
+      if (name === null || name === "")
+        return { error: "The link's labyrinth list has an empty or invalid name." };
       lab.push(name);
     }
     state.lab = lab;
@@ -148,14 +159,70 @@ export function isWellFormedSeed(seed: string): boolean {
 // Exactly 64 short, friendly words. The count matters: `n % 64` picks one, so the list must not change
 // order or length or the same number would give a different seed.
 const WORDS = [
-  "ember", "moss", "quartz", "willow", "copper", "lantern", "harbor", "thistle",
-  "cinder", "meadow", "falcon", "garnet", "juniper", "marble", "nimbus", "orchid",
-  "pebble", "raven", "saffron", "tundra", "umber", "velvet", "wren", "yarrow",
-  "amber", "birch", "cobalt", "dune", "echo", "fern", "glade", "heron",
-  "indigo", "jasper", "kelp", "lichen", "mistral", "nectar", "onyx", "plume",
-  "quill", "ridge", "sorrel", "tansy", "ursa", "vale", "walnut", "zephyr",
-  "acorn", "basalt", "clover", "drift", "elm", "flint", "grove", "hazel",
-  "iris", "jade", "kestrel", "lotus", "maple", "nettle", "opal", "pine",
+  "ember",
+  "moss",
+  "quartz",
+  "willow",
+  "copper",
+  "lantern",
+  "harbor",
+  "thistle",
+  "cinder",
+  "meadow",
+  "falcon",
+  "garnet",
+  "juniper",
+  "marble",
+  "nimbus",
+  "orchid",
+  "pebble",
+  "raven",
+  "saffron",
+  "tundra",
+  "umber",
+  "velvet",
+  "wren",
+  "yarrow",
+  "amber",
+  "birch",
+  "cobalt",
+  "dune",
+  "echo",
+  "fern",
+  "glade",
+  "heron",
+  "indigo",
+  "jasper",
+  "kelp",
+  "lichen",
+  "mistral",
+  "nectar",
+  "onyx",
+  "plume",
+  "quill",
+  "ridge",
+  "sorrel",
+  "tansy",
+  "ursa",
+  "vale",
+  "walnut",
+  "zephyr",
+  "acorn",
+  "basalt",
+  "clover",
+  "drift",
+  "elm",
+  "flint",
+  "grove",
+  "hazel",
+  "iris",
+  "jade",
+  "kestrel",
+  "lotus",
+  "maple",
+  "nettle",
+  "opal",
+  "pine",
 ] as const;
 
 /**

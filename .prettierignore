@@ -5,3 +5,5 @@ package-lock.json
 .superpowers
 docs/plan.md
 docs/spec.md
+tests/fixtures
+e2e/__screens__

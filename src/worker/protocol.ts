@@ -30,7 +30,12 @@ export type Req = { id: number } & (
   // Snapshot export: the loaded tree, the scan results so far and (when `includeText`) file contents.
   // Local sources read the text files (up to 2 MB each, labyrinth contents skipped) until `maxBytes` (default 50 MB);
   // GitHub sources include only the files already fetched this session.
-  | { type: "exportSnapshot"; includeText: boolean; labyrinthNames?: readonly string[]; maxBytes?: number }
+  | {
+      type: "exportSnapshot";
+      includeText: boolean;
+      labyrinthNames?: readonly string[];
+      maxBytes?: number;
+    }
   // Replaces the loaded source with a parsed snapshot. From then on the worker never reads files or the network.
   | { type: "loadSnapshot"; data: Snapshot }
   // Aborts the in-flight request whose id is `target`.

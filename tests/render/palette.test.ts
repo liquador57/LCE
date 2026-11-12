@@ -62,7 +62,10 @@ describe.each(NAMES)("contrast in the %s theme", (_name, theme, ui) => {
 });
 
 describe("styles.css", () => {
-  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "styles.css"), "utf8");
+  const css = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "styles.css"),
+    "utf8",
+  );
 
   // The :root block holds the default colours so the page looks right before any script runs.
   // They must stay equal to UI_COLORS.default (the values the contrast test above checks).

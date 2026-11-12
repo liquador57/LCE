@@ -54,7 +54,9 @@ export type SnapshotInput = {
  * JSON.parse turns the escapes back into the original characters.
  */
 export function escapeForScript(json: string): string {
-  return json.replace(/</g, "\\u003c").replace(/[\u2028\u2029]/g, (c) => (c === "\u2028" ? "\\u2028" : "\\u2029"));
+  return json
+    .replace(/</g, "\\u003c")
+    .replace(/[\u2028\u2029]/g, (c) => (c === "\u2028" ? "\\u2028" : "\\u2029"));
 }
 
 /** The JSON to embed in a snapshot page. */
@@ -62,10 +64,13 @@ export function buildSnapshotData(input: SnapshotInput): string {
   const { tree } = input;
   const src = tree.source;
   const source =
-    src.kind === "github" ? { kind: "github", owner: src.owner, repo: src.repo, sha: src.sha } : { kind: "local" };
+    src.kind === "github"
+      ? { kind: "github", owner: src.owner, repo: src.repo, sha: src.sha }
+      : { kind: "local" };
   const options: SnapshotOptions = {};
   if (input.options.maxRooms !== undefined) options.maxRooms = input.options.maxRooms;
-  if (input.options.labyrinthNames !== undefined) options.labyrinthNames = input.options.labyrinthNames;
+  if (input.options.labyrinthNames !== undefined)
+    options.labyrinthNames = input.options.labyrinthNames;
   const data: Record<string, unknown> = {
     format: SNAPSHOT_FORMAT,
     version: SNAPSHOT_VERSION,
@@ -85,9 +90,12 @@ export function buildSnapshotData(input: SnapshotInput): string {
 
 // ---- reading it back ---------------------------------------------------------------------------
 
-const bad = (what: string): { error: string } => ({ error: `This snapshot file is damaged (${what}).` });
+const bad = (what: string): { error: string } => ({
+  error: `This snapshot file is damaged (${what}).`,
+});
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const TAGS: readonly string[] = ["TODO", "FIXME", "HACK", "XXX"];
 const NODE_TYPES: readonly string[] = ["file", "dir", "link"];
@@ -98,7 +106,8 @@ function readNodes(raw: unknown): FileNode[] | null {
   for (const n of raw as unknown[]) {
     if (!isObject(n)) return null;
     const { path, type, size, ext, modified } = n;
-    if (typeof path !== "string" || typeof type !== "string" || !NODE_TYPES.includes(type)) return null;
+    if (typeof path !== "string" || typeof type !== "string" || !NODE_TYPES.includes(type))
+      return null;
     if (!isCount(size) || typeof ext !== "string") return null;
     const node: FileNode = { path, type: type as FileNode["type"], size, ext };
     if (modified !== undefined) {
@@ -115,7 +124,12 @@ function readSource(raw: unknown, rootName: string): SourceRef | null {
   if (raw["kind"] === "local") return { kind: "local", name: rootName };
   if (raw["kind"] === "github") {
     const { owner, repo, sha } = raw;
-    if (typeof owner === "string" && typeof repo === "string" && typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha)) {
+    if (
+      typeof owner === "string" &&
+      typeof repo === "string" &&
+      typeof sha === "string" &&
+      /^[0-9a-f]{40}$/.test(sha)
+    ) {
       return { kind: "github", owner, repo, sha };
     }
   }
@@ -129,7 +143,13 @@ function readScan(raw: unknown): ScanResults | null {
     if (!isObject(v) || !isCount(v["lines"]) || !Array.isArray(v["todos"])) return null;
     const todos: FileScan["todos"] = [];
     for (const t of v["todos"] as unknown[]) {
-      if (!isObject(t) || !isCount(t["line"]) || typeof t["tag"] !== "string" || !TAGS.includes(t["tag"])) return null;
+      if (
+        !isObject(t) ||
+        !isCount(t["line"]) ||
+        typeof t["tag"] !== "string" ||
+        !TAGS.includes(t["tag"])
+      )
+        return null;
       todos.push({ line: t["line"], tag: t["tag"] as TodoTag });
     }
     entries.push([path, { lines: v["lines"], todos }]);
@@ -154,7 +174,11 @@ function readOptions(raw: unknown): SnapshotOptions | null {
     options.maxRooms = maxRooms;
   }
   if (labyrinthNames !== undefined) {
-    if (!Array.isArray(labyrinthNames) || !(labyrinthNames as unknown[]).every((s) => typeof s === "string")) return null;
+    if (
+      !Array.isArray(labyrinthNames) ||
+      !(labyrinthNames as unknown[]).every((s) => typeof s === "string")
+    )
+      return null;
     options.labyrinthNames = labyrinthNames as string[];
   }
   return options;
@@ -168,12 +192,20 @@ export function parseSnapshotData(json: string): Snapshot | { error: string } {
   } catch {
     return bad("not valid JSON");
   }
-  if (!isObject(raw) || raw["format"] !== SNAPSHOT_FORMAT) return { error: "This is not an LCE snapshot." };
-  if (raw["version"] !== SNAPSHOT_VERSION) return { error: "This snapshot was made by a newer version of LCE and cannot be opened." };
+  if (!isObject(raw) || raw["format"] !== SNAPSHOT_FORMAT)
+    return { error: "This is not an LCE snapshot." };
+  if (raw["version"] !== SNAPSHOT_VERSION)
+    return { error: "This snapshot was made by a newer version of LCE and cannot be opened." };
 
   const { generatorVersion, rootName, seed, fog, truncated } = raw;
   if (typeof generatorVersion !== "number" || typeof rootName !== "string") return bad("header");
-  if (typeof seed !== "string" || seed === "" || typeof fog !== "boolean" || typeof truncated !== "boolean") return bad("settings");
+  if (
+    typeof seed !== "string" ||
+    seed === "" ||
+    typeof fog !== "boolean" ||
+    typeof truncated !== "boolean"
+  )
+    return bad("settings");
   const source = readSource(raw["source"], rootName);
   if (!source) return bad("source");
   const nodes = readNodes(raw["nodes"]);
@@ -187,7 +219,16 @@ export function parseSnapshotData(json: string): Snapshot | { error: string } {
     texts = readTexts(raw["texts"]);
     if (!texts) return bad("file contents");
   }
-  return { generatorVersion, rootName, tree: { source, nodes, truncated }, seed, options, fog, scan, texts };
+  return {
+    generatorVersion,
+    rootName,
+    tree: { source, nodes, truncated },
+    seed,
+    options,
+    fog,
+    scan,
+    texts,
+  };
 }
 
 // ---- the file --------------------------------------------------------------------------------
@@ -235,8 +276,16 @@ export async function buildSnapshotHtml(
     .replace(PRELOAD_LINK, "")
     .replace(/<head[^>]*>/i, (head) => head + "\n" + csp) // the policy goes first in <head>
     .replace(/<\/body>/i, () => dataTag + "</body>")
-    .replace(STYLE_LINK, (_m, a: string | undefined, b: string | undefined) => `<style>${assets.get((a ?? b) as string) ?? ""}</style>\n`)
-    .replace(SCRIPT_TAG, (_m, href: string) => `<script type="module">${escapeInlineJs(assets.get(href) ?? "")}</script>\n`);
+    .replace(
+      STYLE_LINK,
+      (_m, a: string | undefined, b: string | undefined) =>
+        `<style>${assets.get((a ?? b) as string) ?? ""}</style>\n`,
+    )
+    .replace(
+      SCRIPT_TAG,
+      (_m, href: string) =>
+        `<script type="module">${escapeInlineJs(assets.get(href) ?? "")}</script>\n`,
+    );
 }
 
 /**

@@ -10,7 +10,12 @@ export function safePost(post: (res: Res) => void, res: Res): void {
     post(res);
   } catch (e) {
     try {
-      post({ id: res.id, type: "error", code: "internal", message: e instanceof Error ? e.message : String(e) });
+      post({
+        id: res.id,
+        type: "error",
+        code: "internal",
+        message: e instanceof Error ? e.message : String(e),
+      });
     } catch {
       // the channel itself is gone: nothing more can be done from here
     }

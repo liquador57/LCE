@@ -44,7 +44,11 @@ export function makeSyntheticTree(fileCount: number, seed: string): FileTree {
   const pkgTotal = Math.max(1, Math.ceil(nmCount / 12));
   for (let i = 0; i < nmCount; i++) {
     const pkg = rng.int(0, pkgTotal - 1);
-    entries.push({ path: `node_modules/pkg${pkg}/lib/m${i}.js`, kind: "file", size: rng.int(10, 20000) });
+    entries.push({
+      path: `node_modules/pkg${pkg}/lib/m${i}.js`,
+      kind: "file",
+      size: rng.int(10, 20000),
+    });
   }
   return normalize(entries, { kind: "local", name: "synthetic" });
 }

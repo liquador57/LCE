@@ -38,8 +38,23 @@ const dungeon: Dungeon = {
   seed: "s",
   rooms: [room("a", 0, 0), room("b", 30, 0), room("c", 60, 0)],
   corridors: [
-    { from: "a", to: "b", tiles: [[10, 3], [11, 3], [12, 3]] },
-    { from: "b", to: "c", tiles: [[40, 3], [41, 3]] },
+    {
+      from: "a",
+      to: "b",
+      tiles: [
+        [10, 3],
+        [11, 3],
+        [12, 3],
+      ],
+    },
+    {
+      from: "b",
+      to: "c",
+      tiles: [
+        [40, 3],
+        [41, 3],
+      ],
+    },
   ],
   bounds: { w: 70, h: 10 },
 };
@@ -49,10 +64,14 @@ const far = { x: 50, y: 9 }; // not within 6 of any room or corridor tile
 
 describe("explorationKey", () => {
   test("github sources use owner/repo@sha", () => {
-    expect(explorationKey({ kind: "github", owner: "o", repo: "r", sha: "abc" }, "ember-1")).toBe("lce:explored:gh:o/r@abc:ember-1");
+    expect(explorationKey({ kind: "github", owner: "o", repo: "r", sha: "abc" }, "ember-1")).toBe(
+      "lce:explored:gh:o/r@abc:ember-1",
+    );
   });
   test("local sources use the folder name", () => {
-    expect(explorationKey({ kind: "local", name: "sample-repo" }, "s")).toBe("lce:explored:local:sample-repo:s");
+    expect(explorationKey({ kind: "local", name: "sample-repo" }, "s")).toBe(
+      "lce:explored:local:sample-repo:s",
+    );
   });
 });
 
@@ -158,7 +177,13 @@ describe("revealMask", () => {
 
   test("an unexplored room far from the player is hidden", () => {
     const m = revealMask(grid, nobody, far, 6, dungeon);
-    for (const [x, y] of [[3, 3], [0, 0], [33, 3], [63, 3]] as const) expect(at(m, x, y)).toBe(0);
+    for (const [x, y] of [
+      [3, 3],
+      [0, 0],
+      [33, 3],
+      [63, 3],
+    ] as const)
+      expect(at(m, x, y)).toBe(0);
   });
 
   test("an explored room is fully visible, walls included", () => {
@@ -198,7 +223,9 @@ describe("revealMask", () => {
     const m = revealMask(grid, nobody, { x: 0, y: 0 }, 6, dungeon);
     expect(at(m, 6, 6)).toBe(1);
     expect(at(m, 6, 7)).toBe(0);
-    expect(() => revealMask(grid, nobody, { x: grid.w - 1, y: grid.h - 1 }, 6, dungeon)).not.toThrow();
+    expect(() =>
+      revealMask(grid, nobody, { x: grid.w - 1, y: grid.h - 1 }, 6, dungeon),
+    ).not.toThrow();
   });
 
   test("the default radius is 6", () => {
@@ -212,7 +239,12 @@ describe("filterByExplored", () => {
   test("keeps only items standing inside explored rooms", () => {
     const e = new Explored("k", null);
     e.add("b");
-    const items = [{ x: 31, y: 1 }, { x: 33.5, y: 0 }, { x: 1, y: 1 }, { x: 62, y: 2 }];
+    const items = [
+      { x: 31, y: 1 },
+      { x: 33.5, y: 0 },
+      { x: 1, y: 1 },
+      { x: 62, y: 2 },
+    ];
     expect(filterByExplored(items, grid, dungeon.rooms, e)).toEqual([items[0], items[1]]);
   });
 });

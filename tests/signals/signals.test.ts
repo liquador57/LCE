@@ -21,7 +21,9 @@ const kinds = (fs: Feature[] | undefined): string[] => (fs ?? []).map((f) => f.k
 
 describe("bosses", () => {
   // 1,000 text files of distinct sizes (1..1000 bytes), named so path order matches size order.
-  const entries = Array.from({ length: 1000 }, (_, i) => file(`d/f${String(i).padStart(4, "0")}.txt`, i + 1));
+  const entries = Array.from({ length: 1000 }, (_, i) =>
+    file(`d/f${String(i).padStart(4, "0")}.txt`, i + 1),
+  );
   const features = computeFeatures(local(entries), {}, NOW);
   const tiers = Object.values(features).flatMap((fs) =>
     fs.filter((f) => f.kind === "boss").map((f) => (f as { tier: number }).tier),
@@ -44,7 +46,9 @@ describe("bosses", () => {
   });
 
   test("equal sizes are ranked by path (code-unit order)", () => {
-    const tree = local(Array.from({ length: 100 }, (_, i) => file(`f${String(i).padStart(3, "0")}.txt`, 5)));
+    const tree = local(
+      Array.from({ length: 100 }, (_, i) => file(`f${String(i).padStart(3, "0")}.txt`, 5)),
+    );
     const f = computeFeatures(tree, {}, NOW);
     expect(f["f000.txt"]).toEqual([{ kind: "boss", tier: 1 }]);
     expect(f["f001.txt"]).toEqual([{ kind: "boss", tier: 2 }]);
@@ -122,9 +126,16 @@ describe("isTestFile", () => {
     "spec/models/user.rb",
     "Specs/x.rb",
   ])("%s is a test file", (p) => expect(isTestFile(p)).toBe(true));
-  test.each(["contest.ts", "latest.md", "src/a.ts", "README.md", "attest/x.ts", "inspector/x.ts", "specimen/x.ts", "spec.ts"])("%s is not", (p) =>
-    expect(isTestFile(p)).toBe(false),
-  );
+  test.each([
+    "contest.ts",
+    "latest.md",
+    "src/a.ts",
+    "README.md",
+    "attest/x.ts",
+    "inspector/x.ts",
+    "specimen/x.ts",
+    "spec.ts",
+  ])("%s is not", (p) => expect(isTestFile(p)).toBe(false));
 });
 
 describe("hasMatchingTest", () => {
@@ -194,7 +205,12 @@ describe("age signals", () => {
     expect(f["unknown.txt"]).toBeUndefined();
   });
   test("a GitHub tree (no modified times) never glows or gets cobwebs", () => {
-    const gh = normalize([file("a.txt"), file("b.txt")], { kind: "github", owner: "o", repo: "r", sha: "s" });
+    const gh = normalize([file("a.txt"), file("b.txt")], {
+      kind: "github",
+      owner: "o",
+      repo: "r",
+      sha: "s",
+    });
     expect(computeFeatures(gh, {}, NOW)).toEqual({});
   });
 });
@@ -225,7 +241,12 @@ describe("feature order", () => {
       ...Array.from({ length: 5 }, (_, i) => file(`n${i}.txt`, 1)),
     ];
     const scan: ScanResults = { "a.ts": { lines: 1, todos: [{ line: 1, tag: "TODO" }] } };
-    expect(kinds(computeFeatures(local(entries), scan, NOW)["a.ts"])).toEqual(["boss", "trap", "monster", "glow"]);
+    expect(kinds(computeFeatures(local(entries), scan, NOW)["a.ts"])).toEqual([
+      "boss",
+      "trap",
+      "monster",
+      "glow",
+    ]);
   });
 });
 
@@ -249,8 +270,12 @@ describe("explainFeature", () => {
     );
   });
   test("every other kind", () => {
-    expect(explainFeature({ kind: "trap", count: 3 }, node())).toBe("3 TODO/FIXME marker(s) in this file.");
-    expect(explainFeature({ kind: "monster" }, node())).toBe("No matching test file found by name (e.g. app.test.ts).");
+    expect(explainFeature({ kind: "trap", count: 3 }, node())).toBe(
+      "3 TODO/FIXME marker(s) in this file.",
+    );
+    expect(explainFeature({ kind: "monster" }, node())).toBe(
+      "No matching test file found by name (e.g. app.test.ts).",
+    );
     expect(explainFeature({ kind: "glow" }, node())).toBe(
       "Modified in the last 14 days (file modified time, not git history).",
     );
@@ -258,7 +283,10 @@ describe("explainFeature", () => {
       "Not modified for over a year (file modified time, not git history).",
     );
     expect(
-      explainFeature({ kind: "labyrinth", fileCount: 12, bytes: 2048 }, node({ path: "node_modules", type: "dir" })),
+      explainFeature(
+        { kind: "labyrinth", fileCount: 12, bytes: 2048 },
+        node({ path: "node_modules", type: "dir" }),
+      ),
     ).toBe("Dependency/build folder with 12 files (2.0 KB), kept sealed.");
   });
   test("non-empty for each kind", () => {
@@ -275,7 +303,12 @@ describe("explainFeature", () => {
 });
 
 describe("custom labyrinth names", () => {
-  const tree = local([file("lib/a.js", 5), file("lib/b/c.js", 7), file("node_modules/x/y.js", 9), file("src/m.js", 3)]);
+  const tree = local([
+    file("lib/a.js", 5),
+    file("lib/b/c.js", 7),
+    file("node_modules/x/y.js", 9),
+    file("src/m.js", 3),
+  ]);
 
   test("a name outside the default list seals that folder", () => {
     const f = computeFeatures(tree, {}, NOW, ["lib"]);
@@ -284,7 +317,9 @@ describe("custom labyrinth names", () => {
   });
 
   test("the default list still applies when no names are given", () => {
-    expect(computeFeatures(tree, {}, NOW)["node_modules"]).toEqual([{ kind: "labyrinth", fileCount: 1, bytes: 9 }]);
+    expect(computeFeatures(tree, {}, NOW)["node_modules"]).toEqual([
+      { kind: "labyrinth", fileCount: 1, bytes: 9 },
+    ]);
   });
 
   test("files inside an overridden labyrinth do not count for the no-tests note", () => {

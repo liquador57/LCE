@@ -37,7 +37,9 @@ describe("breadcrumbSegments", () => {
   const file: Level = { kind: "file", roomId: "src/util", path: "src/util/strings.ts" };
 
   test("overview is just the repo name", () => {
-    expect(breadcrumbSegments("sample-repo", [overview])).toEqual([{ label: "sample-repo", depth: 0 }]);
+    expect(breadcrumbSegments("sample-repo", [overview])).toEqual([
+      { label: "sample-repo", depth: 0 },
+    ]);
   });
   test("one segment per level, file shown by its base name", () => {
     expect(breadcrumbSegments("sample-repo", [overview, room, file])).toEqual([
@@ -48,13 +50,19 @@ describe("breadcrumbSegments", () => {
   });
   test("the root room gets a readable label", () => {
     // The real entrance id (what the generator emits), not an invented "".
-    expect(breadcrumbSegments("r", [overview, { kind: "room", roomId: "/" }])[1]?.label).toBe("(root folder)");
+    expect(breadcrumbSegments("r", [overview, { kind: "room", roomId: "/" }])[1]?.label).toBe(
+      "(root folder)",
+    );
   });
 });
 
 describe("sliceCode", () => {
   test("splits on LF and CRLF and ignores one trailing newline", () => {
-    expect(sliceCode("a\r\nb\nc\n")).toEqual({ lines: ["a", "b", "c"], total: 3, truncated: false });
+    expect(sliceCode("a\r\nb\nc\n")).toEqual({
+      lines: ["a", "b", "c"],
+      total: 3,
+      truncated: false,
+    });
   });
   test("empty text has no lines", () => {
     expect(sliceCode("")).toEqual({ lines: [], total: 0, truncated: false });
@@ -71,7 +79,13 @@ describe("sliceCode", () => {
 
 describe("describeTarget", () => {
   test("folder: counts, size, merged folders listed", () => {
-    const d = describeTarget({ kind: "folder", path: "src", folders: ["src", "src/a"], fileCount: 4, bytes: 2048 });
+    const d = describeTarget({
+      kind: "folder",
+      path: "src",
+      folders: ["src", "src/a"],
+      fileCount: 4,
+      bytes: 2048,
+    });
     expect(d.title).toBe("src");
     expect(d.rows).toEqual([
       ["Folders", "2 (src, src/a)"],
@@ -80,7 +94,13 @@ describe("describeTarget", () => {
     ]);
   });
   test("a single folder does not list itself", () => {
-    const d = describeTarget({ kind: "folder", path: "src", folders: ["src"], fileCount: 1, bytes: 10 });
+    const d = describeTarget({
+      kind: "folder",
+      path: "src",
+      folders: ["src"],
+      fileCount: 1,
+      bytes: 10,
+    });
     expect(d.rows[0]).toEqual(["Folders", "1"]);
   });
   test("file: size and extension", () => {
@@ -92,22 +112,42 @@ describe("describeTarget", () => {
     ]);
   });
   test("file without extension", () => {
-    expect(describeTarget({ kind: "file", path: "Makefile", size: 1, ext: "" }).rows[1]).toEqual(["Extension", "none"]);
+    expect(describeTarget({ kind: "file", path: "Makefile", size: 1, ext: "" }).rows[1]).toEqual([
+      "Extension",
+      "none",
+    ]);
   });
   test("labyrinth uses the sealed wording", () => {
-    const d = describeTarget({ kind: "labyrinth", path: "node_modules", fileCount: 12, bytes: 3 * 1024 * 1024 });
-    expect(d.note).toBe("Sealed labyrinth — 12 files, 3.0 MB (dependency/build folder, not expanded)");
+    const d = describeTarget({
+      kind: "labyrinth",
+      path: "node_modules",
+      fileCount: 12,
+      bytes: 3 * 1024 * 1024,
+    });
+    expect(d.note).toBe(
+      "Sealed labyrinth — 12 files, 3.0 MB (dependency/build folder, not expanded)",
+    );
   });
   test("the repo root has a readable title", () => {
-    expect(describeTarget({ kind: "folder", path: "", folders: [""], fileCount: 1, bytes: 1 }).title).toBe("(root folder)");
+    expect(
+      describeTarget({ kind: "folder", path: "", folders: [""], fileCount: 1, bytes: 1 }).title,
+    ).toBe("(root folder)");
   });
 });
 
 describe("LEGEND_ENTRIES", () => {
   test("has one row for every glyph kind", () => {
-    expect(LEGEND_ENTRIES.map((e) => e.kind).sort()).toEqual(
-      ["boss", "chest", "exit", "ghost", "glow", "labyrinth", "lectern", "monster", "trap"],
-    );
+    expect(LEGEND_ENTRIES.map((e) => e.kind).sort()).toEqual([
+      "boss",
+      "chest",
+      "exit",
+      "ghost",
+      "glow",
+      "labyrinth",
+      "lectern",
+      "monster",
+      "trap",
+    ]);
   });
 });
 
@@ -121,9 +161,21 @@ describe("signal rows", () => {
   };
 
   test("countSignals tallies one room's folders only (traps count markers)", () => {
-    expect(countSignals(features, ["src"])).toEqual({ bosses: 2, traps: 3, monsters: 1, recent: 1, cobwebs: 1 });
+    expect(countSignals(features, ["src"])).toEqual({
+      bosses: 2,
+      traps: 3,
+      monsters: 1,
+      recent: 1,
+      cobwebs: 1,
+    });
     expect(countSignals(features, ["other", "src"]).traps).toBe(8);
-    expect(countSignals(features, ["nowhere"])).toEqual({ bosses: 0, traps: 0, monsters: 0, recent: 0, cobwebs: 0 });
+    expect(countSignals(features, ["nowhere"])).toEqual({
+      bosses: 0,
+      traps: 0,
+      monsters: 0,
+      recent: 0,
+      cobwebs: 0,
+    });
   });
   test("countsText has the exact wording", () => {
     expect(countsText({ bosses: 2, traps: 3, monsters: 1, recent: 1, cobwebs: 0 })).toBe(
@@ -131,8 +183,13 @@ describe("signal rows", () => {
     );
   });
   test("roomSignalRows: counts row, then one row per repo note", () => {
-    expect(roomSignalRows(features, ["other"], [])).toEqual([["Signals", "Bosses: 0 · Traps: 5 · Monsters: 0 · Recent: 0 · Cobwebs: 0"]]);
-    expect(roomSignalRows(features, ["other"], ["no tests found"])[1]).toEqual(["Note", "no tests found"]);
+    expect(roomSignalRows(features, ["other"], [])).toEqual([
+      ["Signals", "Bosses: 0 · Traps: 5 · Monsters: 0 · Recent: 0 · Cobwebs: 0"],
+    ]);
+    expect(roomSignalRows(features, ["other"], ["no tests found"])[1]).toEqual([
+      "Note",
+      "no tests found",
+    ]);
   });
   test("fileSignalRows: one row per feature with its explanation", () => {
     const node = { path: "src/a.ts", type: "file", size: 2048, ext: "ts" } as const;
@@ -178,7 +235,9 @@ describe("lineBeyondMessage", () => {
     expect(lineBeyondMessage(2, small)).toBeNull();
   });
   test("names the line when it is past the rendered lines", () => {
-    expect(lineBeyondMessage(CODE_LINE_LIMIT + 1, big)).toBe("Line 5001 is beyond the first 5,000 lines shown.");
+    expect(lineBeyondMessage(CODE_LINE_LIMIT + 1, big)).toBe(
+      "Line 5001 is beyond the first 5,000 lines shown.",
+    );
     expect(lineBeyondMessage(9000, big)).toBe("Line 9000 is beyond the first 5,000 lines shown.");
   });
 });

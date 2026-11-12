@@ -1,10 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  GithubError,
-  fetchRaw,
-  loadGithubTree,
-  parseGithubInput,
-} from "../../src/scanner/github";
+import { GithubError, fetchRaw, loadGithubTree, parseGithubInput } from "../../src/scanner/github";
 import repoJson from "../fixtures/github/repo.json";
 import commitJson from "../fixtures/github/commit.json";
 import treeJson from "../fixtures/github/tree.json";
@@ -92,9 +87,9 @@ describe("loadGithubTree", () => {
 
   test("fallback ends in not_found when no prefix resolves", async () => {
     const { fn, calls } = fakeFetch({});
-    await expect(
-      loadGithubTree({ owner: "o", repo: "r", ref: "a/b/c" }, fn),
-    ).rejects.toMatchObject({ code: "not_found" });
+    await expect(loadGithubTree({ owner: "o", repo: "r", ref: "a/b/c" }, fn)).rejects.toMatchObject(
+      { code: "not_found" },
+    );
     expect(calls).toHaveLength(3); // a/b/c, a/b, a
   });
 

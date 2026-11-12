@@ -32,7 +32,10 @@ type Parsed = { owner: string; repo: string; ref?: string };
  */
 export function parseGithubInput(input: string): Parsed | { error: string } {
   const bad = { error: "Enter a GitHub repo like owner/repo or https://github.com/owner/repo" };
-  let s = input.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "");
+  let s = input
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/^www\./i, "");
   if (s === "") return bad;
 
   let owner: string;
@@ -41,7 +44,10 @@ export function parseGithubInput(input: string): Parsed | { error: string } {
 
   if (/^github\.com\//i.test(s)) {
     // URL form: github.com/owner/repo[/tree/<ref...>]
-    const seg = s.slice("github.com/".length).split("/").filter((p) => p !== "");
+    const seg = s
+      .slice("github.com/".length)
+      .split("/")
+      .filter((p) => p !== "");
     owner = seg[0] ?? "";
     repo = seg[1] ?? "";
     if (seg[2] === "tree" && seg.length > 3) {
@@ -94,11 +100,7 @@ function errorFor(res: Response): GithubError {
   return new GithubError("bad_response", `Unexpected response from GitHub (${res.status})`);
 }
 
-async function request(
-  url: string,
-  accept: string,
-  fetchFn: typeof fetch,
-): Promise<Response> {
+async function request(url: string, accept: string, fetchFn: typeof fetch): Promise<Response> {
   try {
     return await fetchFn(url, { headers: { Accept: accept } });
   } catch {
@@ -145,7 +147,11 @@ export async function loadGithubTree(
     const res = await request(base, json, fetchFn);
     if (!res.ok) throw errorFor(res);
     const body = await readJson(res);
-    if (!isObject(body) || typeof body["default_branch"] !== "string" || body["default_branch"] === "") {
+    if (
+      !isObject(body) ||
+      typeof body["default_branch"] !== "string" ||
+      body["default_branch"] === ""
+    ) {
       throw new GithubError("bad_response", "Repository info is missing default_branch");
     }
     ref = body["default_branch"];
@@ -155,7 +161,11 @@ export async function loadGithubTree(
   // ambiguous, so on 404/422 drop the last segment and try again.
   let sha: string;
   for (;;) {
-    const res = await request(`${base}/commits/${encodePath(ref)}`, "application/vnd.github.sha", fetchFn);
+    const res = await request(
+      `${base}/commits/${encodePath(ref)}`,
+      "application/vnd.github.sha",
+      fetchFn,
+    );
     if (res.ok) {
       sha = (await readText(res)).trim();
       break;
@@ -185,7 +195,13 @@ export async function loadGithubTree(
     }
     // blob = file, tree = folder, commit = submodule (shown as a link).
     const kind =
-      item["type"] === "blob" ? "file" : item["type"] === "tree" ? "dir" : item["type"] === "commit" ? "link" : null;
+      item["type"] === "blob"
+        ? "file"
+        : item["type"] === "tree"
+          ? "dir"
+          : item["type"] === "commit"
+            ? "link"
+            : null;
     if (kind === null) continue;
     const size = typeof item["size"] === "number" ? item["size"] : 0;
     entries.push({ path: item["path"], kind, size });

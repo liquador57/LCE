@@ -36,7 +36,10 @@ const build = spawnSync(process.execPath, [vite, "build"], { cwd: ROOT, stdio: "
 if (build.status !== 0) throw new Error("build failed");
 
 // 2. Serve the build.
-const server = spawn(process.execPath, [vite, "preview", "--port", String(PORT), "--strictPort"], { cwd: ROOT, stdio: "ignore" });
+const server = spawn(process.execPath, [vite, "preview", "--port", String(PORT), "--strictPort"], {
+  cwd: ROOT,
+  stdio: "ignore",
+});
 const stopServer = () => server.kill();
 process.on("exit", stopServer);
 
@@ -61,7 +64,10 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   await waitForServer();
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({
+    viewport: { width: WIDTH, height: HEIGHT },
+    deviceScaleFactor: 1,
+  });
   page.on("pageerror", (e) => console.error("page error:", e.message));
 
   /** Takes one screenshot that stays on screen for `ms` milliseconds. */
@@ -168,7 +174,9 @@ try {
 // Set LCE_DUMP_FRAMES=<dir> to also save every frame as a PNG (handy for checking the take).
 if (process.env.LCE_DUMP_FRAMES) {
   mkdirSync(process.env.LCE_DUMP_FRAMES, { recursive: true });
-  frames.forEach((f, i) => writeFileSync(join(process.env.LCE_DUMP_FRAMES, `f${String(i).padStart(2, "0")}.png`), f.png));
+  frames.forEach((f, i) =>
+    writeFileSync(join(process.env.LCE_DUMP_FRAMES, `f${String(i).padStart(2, "0")}.png`), f.png),
+  );
 }
 
 // 3. Stitch. Each frame gets its own 256-colour palette (the screens are mostly flat colours, so this is
@@ -184,4 +192,6 @@ gif.finish();
 const out = join(OUT_DIR, "demo.gif");
 writeFileSync(out, gif.bytes());
 const seconds = frames.reduce((t, f) => t + f.ms, 0) / 1000;
-console.log(`${frames.length} frames, ${seconds.toFixed(1)} s, ${(statSync(out).size / 1e6).toFixed(2)} MB -> ${out}`);
+console.log(
+  `${frames.length} frames, ${seconds.toFixed(1)} s, ${(statSync(out).size / 1e6).toFixed(2)} MB -> ${out}`,
+);

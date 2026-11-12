@@ -37,7 +37,8 @@ describe("minimapPixels", () => {
     const g = grid(2, 2);
     const l = minimapLayout(2, 2, 18); // scale 3 (capped), offset 6
     const px = minimapPixels(g, l, 18);
-    const at = (x: number, y: number): number[] => Array.from(px.slice((y * 18 + x) * 4, (y * 18 + x) * 4 + 4));
+    const at = (x: number, y: number): number[] =>
+      Array.from(px.slice((y * 18 + x) * 4, (y * 18 + x) * 4 + 4));
     expect(at(0, 0)[3]).toBe(0);
     const inside = at(7, 7);
     expect(inside[3]).toBe(255);

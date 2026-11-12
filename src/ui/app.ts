@@ -10,7 +10,14 @@ import { drawMinimap, minimapLayout, minimapTileAt } from "../render/minimap";
 import { Renderer } from "../render/renderer";
 import type { FeaturesData } from "../worker/protocol";
 import type { WorkerClient } from "../worker/client";
-import { announceEnter, buildChamberItems, buildInteriorItems, buildOverviewItems, type A11yHandlers, type A11yItem } from "./a11y";
+import {
+  announceEnter,
+  buildChamberItems,
+  buildInteriorItems,
+  buildOverviewItems,
+  type A11yHandlers,
+  type A11yItem,
+} from "./a11y";
 import {
   enterLevel,
   initialState,
@@ -26,8 +33,20 @@ import { Explored, filterByExplored, mountFogControls, revealMask } from "./fog"
 import { LoadGate } from "./loadGate";
 import { NOTICE_HOST_CLASS, mountLinkTools, type LinkTools } from "./share";
 import { MINIMAP_SIZE, mountPanels } from "./panels";
-import { breadcrumbSegments, fileSignalRows, LEGEND_ENTRIES, roomSignalRows, type DetailsTarget } from "./panelsLogic";
-import { buildChamberView, buildInteriorView, buildOverviewView, overviewBadges, type SceneView } from "./scenes";
+import {
+  breadcrumbSegments,
+  fileSignalRows,
+  LEGEND_ENTRIES,
+  roomSignalRows,
+  type DetailsTarget,
+} from "./panelsLogic";
+import {
+  buildChamberView,
+  buildInteriorView,
+  buildOverviewView,
+  overviewBadges,
+  type SceneView,
+} from "./scenes";
 import { openHelp, type HelpOverlay } from "./helpOverlay";
 import { openSearch, type SearchIndex, type SearchOverlay } from "./searchOverlay";
 import { currentTheme, onThemeChange } from "./theme";
@@ -45,7 +64,12 @@ const CLICK_SLOP_PX = 5;
 /** True when the keyboard focus is in a text field (typing there must not move the player). */
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable;
+  return (
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT" ||
+    target.isContentEditable
+  );
 }
 
 /** "New repo": clear the link from the address bar first, or the reload would open the same repo again. */
@@ -116,12 +140,21 @@ export function showExplorer(
   const roomById = new Map<string, Room>(dungeon.rooms.map((r) => [r.id, r]));
   const fileIndex = new Map<string, FileNode>(); // every file seen in a loaded room, for the details panel
 
-  const panels = mountPanels(root, { onBack: startOver, onJump: (depth) => jumpToDepth(depth), onHelp: () => openHelpOverlay() });
+  const panels = mountPanels(root, {
+    onBack: startOver,
+    onJump: (depth) => jumpToDepth(depth),
+    onHelp: () => openHelpOverlay(),
+  });
   panels.setLegend(LEGEND_ENTRIES);
   const say = (text: string): void => panels.say(text);
   if (link) mountLinkTools(panels.toolbar, { ...link, say });
   // (setSignals is a function declaration further down, so it can be handed out here.)
-  onMounted?.({ toolbar: panels.toolbar, layer: panels.layer, say, setSignals: (next) => setSignals(next) });
+  onMounted?.({
+    toolbar: panels.toolbar,
+    layer: panels.layer,
+    say,
+    setSignals: (next) => setSignals(next),
+  });
 
   // ---- fog of war: which overview rooms are explored, and what the fog hides ------------------
   // Progress is tracked even while fog is off, so switching it on shows what you have already seen.
@@ -130,7 +163,10 @@ export function showExplorer(
   const entranceRoom = dungeon.rooms.find((r) => r.kind === "entrance");
   if (entranceRoom) explored.add(entranceRoom.id); // you start in the entrance
   const fogControls = fogOpts
-    ? mountFogControls(panels.toolbar, fogOn, { onToggle: () => setFog(!fogOn), onReset: () => resetExploration() })
+    ? mountFogControls(panels.toolbar, fogOn, {
+        onToggle: () => setFog(!fogOn),
+        onReset: () => resetExploration(),
+      })
     : null;
   let fogMask: Uint8Array | null = null; // non-null only while fog is on and the overview is on screen
   let fogStamp: string | null = null; // what the mask was built from; null forces a rebuild
@@ -140,13 +176,23 @@ export function showExplorer(
     const folder = room.folders[0] ?? room.id;
     return room.kind === "labyrinth"
       ? { kind: "labyrinth", path: folder, fileCount: room.fileCount, bytes: room.bytes }
-      : { kind: "folder", path: folder, folders: room.folders, fileCount: room.fileCount, bytes: room.bytes };
+      : {
+          kind: "folder",
+          path: folder,
+          folders: room.folders,
+          fileCount: room.fileCount,
+          bytes: room.bytes,
+        };
   };
   /** Signal rows under the details: counts for a room (notes on the entrance), explanations for a file. */
   const roomRows = (room: Room): [string, string][] =>
     room.kind === "labyrinth" // its note already explains it
       ? []
-      : roomSignalRows(signals.features, room.folders, room.kind === "entrance" ? signals.notes : []);
+      : roomSignalRows(
+          signals.features,
+          room.folders,
+          room.kind === "entrance" ? signals.notes : [],
+        );
   const fileRows = (path: string): [string, string][] => {
     const node = fileIndex.get(path);
     return node ? fileSignalRows(ownGet(signals.features, path) ?? [], node) : [];
@@ -159,7 +205,8 @@ export function showExplorer(
   /** The sentence announced when a level is entered (or returned to). */
   const arrival = (): string => {
     const data = currentData();
-    if (data.kind === "overview") return announceEnter({ kind: "overview", name: repoName, rooms: dungeon.rooms.length });
+    if (data.kind === "overview")
+      return announceEnter({ kind: "overview", name: repoName, rooms: dungeon.rooms.length });
     if (data.kind === "room") {
       const id = data.interior.roomId;
       return announceEnter({
@@ -188,7 +235,8 @@ export function showExplorer(
   };
 
   /** The overview's place list; with fog on it holds only explored rooms and the passages next to them. */
-  const overviewItems = (): A11yItem[] => buildOverviewItems(dungeon, repoName, a11yHandlers, fogOn ? explored : null);
+  const overviewItems = (): A11yItem[] =>
+    buildOverviewItems(dungeon, repoName, a11yHandlers, fogOn ? explored : null);
 
   // What the details panel shows is remembered as a function so a scan can redraw it with fresh signal rows.
   let detailsOf: (() => [DetailsTarget, [string, string][]] | null) | null = null;
@@ -286,7 +334,8 @@ export function showExplorer(
   };
 
   // ---- fog helpers ----------------------------------------------------------------------------
-  const updatePercent = (): void => fogControls?.setPercent(explored.percent(dungeon.rooms.length, (id) => roomById.has(id)));
+  const updatePercent = (): void =>
+    fogControls?.setPercent(explored.percent(dungeon.rooms.length, (id) => roomById.has(id)));
   updatePercent();
 
   /** Rebuilds the fog mask and the visible entities / labels when the explored set or the player cell changed. */
@@ -330,7 +379,11 @@ export function showExplorer(
     const room = roomById.get(roomId);
     if (!room || current() !== overview) return;
     markExplored(roomId);
-    dispatch({ type: "click", x: room.rect.x + Math.floor(room.rect.w / 2), y: room.rect.y + Math.floor(room.rect.h / 2) });
+    dispatch({
+      type: "click",
+      x: room.rect.x + Math.floor(room.rect.w / 2),
+      y: room.rect.y + Math.floor(room.rect.h / 2),
+    });
   }
 
   function setFog(on: boolean): void {
@@ -362,26 +415,43 @@ export function showExplorer(
   async function enterRoom(roomId: string): Promise<void> {
     const data = await client.roomInterior(roomId);
     noteFiles(data.files);
-    descend({ kind: "room", roomId }, buildInteriorView(data.interior, signals.features), { kind: "room", interior: data.interior });
+    descend({ kind: "room", roomId }, buildInteriorView(data.interior, signals.features), {
+      kind: "room",
+      interior: data.interior,
+    });
     say(arrival());
   }
 
   async function enterFile(path: string): Promise<void> {
     const roomId = state.level.kind === "overview" ? "" : state.level.roomId;
     const data = await client.fileChamber(path);
-    descend({ kind: "file", roomId, path }, buildChamberView(data.chamber, ownGet(signals.features, path) ?? []), {
-      kind: "file",
-      chamber: data.chamber,
-      text: data.text,
-      binary: data.binary === true,
-      unavailable: data.unavailable === true,
-    });
-    say(data.binary ? `${path} is a binary file: nothing to read.` : data.unavailable ? NOT_INCLUDED_MESSAGE : arrival());
+    descend(
+      { kind: "file", roomId, path },
+      buildChamberView(data.chamber, ownGet(signals.features, path) ?? []),
+      {
+        kind: "file",
+        chamber: data.chamber,
+        text: data.text,
+        binary: data.binary === true,
+        unavailable: data.unavailable === true,
+      },
+    );
+    say(
+      data.binary
+        ? `${path} is a binary file: nothing to read.`
+        : data.unavailable
+          ? NOT_INCLUDED_MESSAGE
+          : arrival(),
+    );
   }
 
   /** Runs a level load through the gate; failures go to the status line. */
   function runGated(fn: () => Promise<void>): void {
-    gate.run(fn).catch((err: unknown) => say(`Could not open it: ${err instanceof Error ? err.message : String(err)}`));
+    gate
+      .run(fn)
+      .catch((err: unknown) =>
+        say(`Could not open it: ${err instanceof Error ? err.message : String(err)}`),
+      );
   }
 
   /** Shows the details of the folder / file under the player (what "select" means). */
@@ -409,11 +479,17 @@ export function showExplorer(
       if (!data) continue;
       if (view === overview) {
         // Keep the labyrinth glyphs, replace the room badges.
-        view.entities = [...view.entities.filter((e) => e.kind === "labyrinth"), ...overviewBadges(dungeon, signals.features)];
+        view.entities = [
+          ...view.entities.filter((e) => e.kind === "labyrinth"),
+          ...overviewBadges(dungeon, signals.features),
+        ];
       } else if (data.kind === "room") {
         view.entities = buildInteriorView(data.interior, signals.features).entities;
       } else if (data.kind === "file") {
-        view.entities = buildChamberView(data.chamber, ownGet(signals.features, data.chamber.path) ?? []).entities;
+        view.entities = buildChamberView(
+          data.chamber,
+          ownGet(signals.features, data.chamber.path) ?? [],
+        ).entities;
       }
     }
     if (current() === overview) {
@@ -485,10 +561,15 @@ export function showExplorer(
       searchIndex ??= await client.paths();
       if (gate.busy) return; // a level load started while we waited: do not open over it
       stopHolding();
-      overlay = openSearch(root, searchIndex, (path, isDir) => void jumpTo(path, isDir), () => {
-        overlay = null;
-        renderer.invalidate();
-      });
+      overlay = openSearch(
+        root,
+        searchIndex,
+        (path, isDir) => void jumpTo(path, isDir),
+        () => {
+          overlay = null;
+          renderer.invalidate();
+        },
+      );
     } catch (err) {
       say(`Search is unavailable: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -507,23 +588,38 @@ export function showExplorer(
         const interior = room.kind === "labyrinth" ? null : await client.roomInterior(room.id);
         const chamber = isDir || !interior ? null : await client.fileChamber(path);
         markExplored(room.id); // search is global; the target counts as explored once the jump is really happening
-        adopt(step(state, { type: "jump", target: { kind: "overview" } }, current().lookup).state, true);
+        adopt(
+          step(state, { type: "jump", target: { kind: "overview" } }, current().lookup).state,
+          true,
+        );
         if (!interior) {
           // A labyrinth cannot be entered: walk to it on the overview and select it.
-          const r = step(state, { type: "click", x: room.rect.x + 1, y: room.rect.y + 1 }, current().lookup);
+          const r = step(
+            state,
+            { type: "click", x: room.rect.x + 1, y: room.rect.y + 1 },
+            current().lookup,
+          );
           adopt(r.state, true);
           return runEffects(r.effects);
         }
         noteFiles(interior.files);
-        descend({ kind: "room", roomId: room.id }, buildInteriorView(interior.interior, signals.features), { kind: "room", interior: interior.interior });
+        descend(
+          { kind: "room", roomId: room.id },
+          buildInteriorView(interior.interior, signals.features),
+          { kind: "room", interior: interior.interior },
+        );
         if (chamber) {
-          descend({ kind: "file", roomId: room.id, path }, buildChamberView(chamber.chamber, ownGet(signals.features, path) ?? []), {
-            kind: "file",
-            chamber: chamber.chamber,
-            text: chamber.text,
-            binary: chamber.binary === true,
-            unavailable: chamber.unavailable === true,
-          });
+          descend(
+            { kind: "file", roomId: room.id, path },
+            buildChamberView(chamber.chamber, ownGet(signals.features, path) ?? []),
+            {
+              kind: "file",
+              chamber: chamber.chamber,
+              text: chamber.text,
+              binary: chamber.binary === true,
+              unavailable: chamber.unavailable === true,
+            },
+          );
           say(`Jumped to ${path}`);
         } else {
           say(`Jumped to ${path || repoName}`);
@@ -567,7 +663,8 @@ export function showExplorer(
     last = null;
     downAt = null;
   };
-  const onDouble = (e: MouseEvent) => dispatch({ type: "click", ...toTile(e.clientX, e.clientY), double: true }, false);
+  const onDouble = (e: MouseEvent) =>
+    dispatch({ type: "click", ...toTile(e.clientX, e.clientY), double: true }, false);
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
@@ -588,16 +685,53 @@ export function showExplorer(
 
   // ---- minimap: redraw when anything it shows changed; a click centers the camera there ------
   let minimapShown = true;
-  let lastMini: { view: SceneView; fog: Uint8Array | null; px: number; py: number; cx: number; cy: number; zoom: number; w: number; h: number } | null = null;
+  let lastMini: {
+    view: SceneView;
+    fog: Uint8Array | null;
+    px: number;
+    py: number;
+    cx: number;
+    cy: number;
+    zoom: number;
+    w: number;
+    h: number;
+  } | null = null;
   const miniCtx = panels.minimapCanvas.getContext("2d");
   const updateMinimap = (): void => {
     if (!minimapShown || !miniCtx) return;
     const v = current();
     const cam = renderer.camera;
     const m = lastMini;
-    if (m && m.view === v && m.fog === fogMask && m.px === state.player.x && m.py === state.player.y && m.cx === cam.x && m.cy === cam.y && m.zoom === cam.zoom && m.w === cam.viewW && m.h === cam.viewH) return;
-    lastMini = { view: v, fog: fogMask, px: state.player.x, py: state.player.y, cx: cam.x, cy: cam.y, zoom: cam.zoom, w: cam.viewW, h: cam.viewH };
-    drawMinimap(miniCtx, v.grid, state.player, fogMask, { x: cam.x, y: cam.y, w: cam.viewW / cam.scale, h: cam.viewH / cam.scale });
+    if (
+      m &&
+      m.view === v &&
+      m.fog === fogMask &&
+      m.px === state.player.x &&
+      m.py === state.player.y &&
+      m.cx === cam.x &&
+      m.cy === cam.y &&
+      m.zoom === cam.zoom &&
+      m.w === cam.viewW &&
+      m.h === cam.viewH
+    )
+      return;
+    lastMini = {
+      view: v,
+      fog: fogMask,
+      px: state.player.x,
+      py: state.player.y,
+      cx: cam.x,
+      cy: cam.y,
+      zoom: cam.zoom,
+      w: cam.viewW,
+      h: cam.viewH,
+    };
+    drawMinimap(miniCtx, v.grid, state.player, fogMask, {
+      x: cam.x,
+      y: cam.y,
+      w: cam.viewW / cam.scale,
+      h: cam.viewH / cam.scale,
+    });
   };
   const onMiniClick = (e: MouseEvent): void => {
     const r = panels.minimapCanvas.getBoundingClientRect();
@@ -645,7 +779,8 @@ export function showExplorer(
     const cmd = keyCommand(e.key);
     if (!cmd) return;
     // The code view can take focus so its text scrolls with the arrow keys: let it have them.
-    if (cmd.type === "move" && e.target instanceof HTMLElement && e.target.closest(".code-body")) return;
+    if (cmd.type === "move" && e.target instanceof HTMLElement && e.target.closest(".code-body"))
+      return;
     e.preventDefault(); // no page scroll on arrows, no history-back on Backspace, no quick-find on "/"
     if (overlay || helpOverlay) return;
     switch (cmd.type) {

@@ -20,8 +20,13 @@ type Rules = {
 };
 
 const NONE: Rules = {
-  hashComment: false, slashComments: true, singleIsString: false,
-  triple: false, backtick: false, rustRaw: false, verbatim: false,
+  hashComment: false,
+  slashComments: true,
+  singleIsString: false,
+  triple: false,
+  backtick: false,
+  rustRaw: false,
+  verbatim: false,
 };
 const RULES: Record<Lang, Rules> = {
   js: { ...NONE, singleIsString: true, backtick: true },
@@ -82,7 +87,12 @@ export function blankNonCode(text: string, lang: Lang): string {
       const end = text.indexOf(q, i + 3);
       erase(i + 3, end < 0 ? n : end); // keep the quotes, blank what is inside
       i = end < 0 ? n : end + 3;
-    } else if (r.rustRaw && ch === "r" && !isIdentChar(text[i - 1]) && matchesAt(RUST_RAW_OPEN, text, i)) {
+    } else if (
+      r.rustRaw &&
+      ch === "r" &&
+      !isIdentChar(text[i - 1]) &&
+      matchesAt(RUST_RAW_OPEN, text, i)
+    ) {
       // r"…" or r#"…"#: the body ends at a quote followed by the same number of hashes.
       RUST_RAW_OPEN.lastIndex = i;
       const hashes = (RUST_RAW_OPEN.exec(text) as RegExpExecArray)[1] as string;
@@ -98,7 +108,10 @@ export function blankNonCode(text: string, lang: Lang): string {
         const c = text[j];
         if (verbatim) {
           if (c === '"') {
-            if (text[j + 1] === '"') { j += 2; continue; } // "" is an escaped quote
+            if (text[j + 1] === '"') {
+              j += 2;
+              continue;
+            } // "" is an escaped quote
             break;
           }
           j++;
@@ -148,12 +161,40 @@ const MAX_LINE = 1000;
 
 /** Words that look like `name(` … `{` but are statements. */
 const CONTROL = new Set([
-  "if", "for", "while", "switch", "catch", "return", "function", "else", "try", "finally", "do",
-  "with", "new", "typeof", "sizeof", "await", "throw", "delete", "synchronized", "using", "lock",
-  "foreach", "fixed", "when", "case", "yield", "super", "this", "defined", "elif",
+  "if",
+  "for",
+  "while",
+  "switch",
+  "catch",
+  "return",
+  "function",
+  "else",
+  "try",
+  "finally",
+  "do",
+  "with",
+  "new",
+  "typeof",
+  "sizeof",
+  "await",
+  "throw",
+  "delete",
+  "synchronized",
+  "using",
+  "lock",
+  "foreach",
+  "fixed",
+  "when",
+  "case",
+  "yield",
+  "super",
+  "this",
+  "defined",
+  "elif",
 ]);
 /** Words that, appearing in a declaration's prefix, show it is a statement instead. */
-const STATEMENT_PREFIX = /\b(?:return|else|new|throw|case|delete|await|yield|goto|sizeof|typedef)\b/;
+const STATEMENT_PREFIX =
+  /\b(?:return|else|new|throw|case|delete|await|yield|goto|sizeof|typedef)\b/;
 
 /** The cleaned file: whole text, its lines, and the offset where each line starts. */
 type Source = { text: string; lines: string[]; starts: number[] };
@@ -185,7 +226,11 @@ function matchesAt(re: RegExp, text: string, index: number): boolean {
   return re.test(text);
 }
 
-const sym = (kind: OutlineSymbol["kind"], name: string, line: number): OutlineSymbol => ({ kind, name, line });
+const sym = (kind: OutlineSymbol["kind"], name: string, line: number): OutlineSymbol => ({
+  kind,
+  name,
+  line,
+});
 
 /** Runs `visit` for every line short enough to be worth matching (1-based line numbers). */
 function eachLine(src: Source, visit: (line: string, no: number, start: number) => void): void {
@@ -196,8 +241,10 @@ function eachLine(src: Source, visit: (line: string, no: number, start: number) 
 }
 
 // ---- JS / TS ----
-const JS_FUNCTION = /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?function\b\s*\*?\s*([A-Za-z_$][\w$]*)/;
-const JS_CLASS = /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/;
+const JS_FUNCTION =
+  /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?function\b\s*\*?\s*([A-Za-z_$][\w$]*)/;
+const JS_CLASS =
+  /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/;
 const JS_ARROW =
   /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:function\b|(?:<[^>]*>\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*(?::[^=]*)?=>)/;
 const JS_METHOD =
@@ -217,7 +264,8 @@ function scanJs(src: Source): OutlineSymbol[] {
     m = JS_METHOD.exec(line);
     if (m && !CONTROL.has(m[1] as string)) {
       const close = closeParen(src.text, start + m[0].length - 1);
-      if (close >= 0 && matchesAt(JS_BODY, src.text, close + 1)) out.push(sym("function", m[1] as string, no));
+      if (close >= 0 && matchesAt(JS_BODY, src.text, close + 1))
+        out.push(sym("function", m[1] as string, no));
     }
   });
   return out;
@@ -239,11 +287,11 @@ function scanPy(src: Source): OutlineSymbol[] {
 }
 
 // ---- C / C++ ----
-const C_TYPE = /^\s*(?:typedef\s+)?(?:struct|class|union|enum(?:\s+class|\s+struct)?)\s+([A-Za-z_]\w*)/;
+const C_TYPE =
+  /^\s*(?:typedef\s+)?(?:struct|class|union|enum(?:\s+class|\s+struct)?)\s+([A-Za-z_]\w*)/;
 // Up to the `{` that opens the type body; a `;`, `(` or `=` first means it is not a definition.
 const C_TYPE_BODY = /[^;{}()=]*\{/y;
-const C_FUNC =
-  /^\s*((?:[A-Za-z_][\w:<>,*&~\s]*?[\s*&])?)((?:[A-Za-z_]\w*::)*~?[A-Za-z_]\w*)\s*\(/;
+const C_FUNC = /^\s*((?:[A-Za-z_][\w:<>,*&~\s]*?[\s*&])?)((?:[A-Za-z_]\w*::)*~?[A-Za-z_]\w*)\s*\(/;
 // After `)`: qualifiers, optional `-> T` and constructor initialiser list, then `{`.
 const C_BODY = /(?:\s|const|noexcept|override|final|volatile|&&?)*(?:->\s*[^{;]+)?(?::[^{;]*)?\{/y;
 
@@ -264,7 +312,11 @@ function scanC(src: Source, cpp: boolean): OutlineSymbol[] {
     if (CONTROL.has(name) || STATEMENT_PREFIX.test(prefix)) return;
     // Without a return type only C++ constructors/destructors/qualified names are accepted;
     // otherwise `FOREACH(x) {` style macros would count as functions.
-    if (prefix === "" && !(cpp && (name.includes("::") || name.startsWith("~") || typeNames.has(base)))) return;
+    if (
+      prefix === "" &&
+      !(cpp && (name.includes("::") || name.startsWith("~") || typeNames.has(base)))
+    )
+      return;
     const close = closeParen(src.text, start + m[0].length - 1);
     if (close >= 0 && matchesAt(C_BODY, src.text, close + 1)) out.push(sym("function", name, no));
   });
@@ -277,7 +329,8 @@ const CJ_TYPE =
 const CJ_METHOD =
   /^\s*(?:@\w+(?:\([^)]*\))?\s+)*([A-Za-z_][\w.<>[\],?\s]*?\s+)([A-Za-z_]\w*)\s*(?:<[^>()]*>\s*)?\(/;
 // After `)`: throws/where clauses and `: base(...)` calls, then a body `{` or C# `=>`.
-const CJ_BODY = /\s*(?:throws\s+[\w.,\s]+?)?\s*(?:where\s+[^{;=]+?)?\s*(?::\s*(?:base|this)\s*\([^)]*\)\s*)?(?:=>|\{)/y;
+const CJ_BODY =
+  /\s*(?:throws\s+[\w.,\s]+?)?\s*(?:where\s+[^{;=]+?)?\s*(?::\s*(?:base|this)\s*\([^)]*\)\s*)?(?:=>|\{)/y;
 
 function scanCsJava(src: Source): OutlineSymbol[] {
   const out: OutlineSymbol[] = [];
@@ -348,14 +401,28 @@ export function scanSymbols(text: string, lang: Lang): OutlineSymbol[] {
 
   let found: OutlineSymbol[];
   switch (lang) {
-    case "js": found = scanJs(src); break;
-    case "py": found = scanPy(src); break;
-    case "c": found = scanC(src, false); break;
-    case "cpp": found = scanC(src, true); break;
+    case "js":
+      found = scanJs(src);
+      break;
+    case "py":
+      found = scanPy(src);
+      break;
+    case "c":
+      found = scanC(src, false);
+      break;
+    case "cpp":
+      found = scanC(src, true);
+      break;
     case "cs":
-    case "java": found = scanCsJava(src); break;
-    case "go": found = scanGo(src); break;
-    case "rust": found = scanRust(src); break;
+    case "java":
+      found = scanCsJava(src);
+      break;
+    case "go":
+      found = scanGo(src);
+      break;
+    case "rust":
+      found = scanRust(src);
+      break;
   }
 
   // Lines are visited in order, so `found` is already sorted; only drop repeats.

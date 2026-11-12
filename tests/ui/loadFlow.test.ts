@@ -57,7 +57,9 @@ describe("loadDungeon", () => {
     const { client, calls } = fake((name) => {
       if (name === "load") cancelled = true;
     });
-    await expect(loadDungeon(client, req, () => cancelled)).rejects.toMatchObject({ code: "cancelled" });
+    await expect(loadDungeon(client, req, () => cancelled)).rejects.toMatchObject({
+      code: "cancelled",
+    });
     expect(calls).toEqual(["load"]);
   });
 

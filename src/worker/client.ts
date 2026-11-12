@@ -111,7 +111,11 @@ export class WorkerClient {
 
   private call<T>(body: Body): { id: number; promise: Promise<T> } {
     const id = this.nextId++;
-    if (this.dead) return { id, promise: Promise.reject(new WorkerError("worker_failed", WORKER_FAILED_MESSAGE)) };
+    if (this.dead)
+      return {
+        id,
+        promise: Promise.reject(new WorkerError("worker_failed", WORKER_FAILED_MESSAGE)),
+      };
     const promise = new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (d: unknown) => void, reject });
     });
@@ -164,14 +168,21 @@ export class WorkerClient {
   }
 
   /** The loaded tree and scan results (plus file texts when `includeText`) for building a snapshot file. */
-  exportSnapshot(includeText: boolean, labyrinthNames?: readonly string[]): Promise<SnapshotSourceData> {
+  exportSnapshot(
+    includeText: boolean,
+    labyrinthNames?: readonly string[],
+  ): Promise<SnapshotSourceData> {
     return this.call<SnapshotSourceData>(
-      labyrinthNames ? { type: "exportSnapshot", includeText, labyrinthNames } : { type: "exportSnapshot", includeText },
+      labyrinthNames
+        ? { type: "exportSnapshot", includeText, labyrinthNames }
+        : { type: "exportSnapshot", includeText },
     ).promise;
   }
 
   generate(seed: string, options?: Partial<GenOptions>): Promise<Dungeon> {
-    return this.call<Dungeon>(options ? { type: "generate", seed, options } : { type: "generate", seed }).promise;
+    return this.call<Dungeon>(
+      options ? { type: "generate", seed, options } : { type: "generate", seed },
+    ).promise;
   }
 
   roomInterior(roomId: string): Promise<RoomInteriorData> {
@@ -187,13 +198,21 @@ export class WorkerClient {
   }
 
   features(now: number, labyrinthNames?: readonly string[]): Promise<FeaturesData> {
-    return this.call<FeaturesData>(labyrinthNames ? { type: "features", now, labyrinthNames } : { type: "features", now }).promise;
+    return this.call<FeaturesData>(
+      labyrinthNames ? { type: "features", now, labyrinthNames } : { type: "features", now },
+    ).promise;
   }
 
   /** How many files (and bytes) a scan with these limits would read; used for the GitHub prompt. */
-  scanPlan(maxFiles: number, maxBytes: number, labyrinthNames?: readonly string[]): Promise<ScanPlanData> {
+  scanPlan(
+    maxFiles: number,
+    maxBytes: number,
+    labyrinthNames?: readonly string[],
+  ): Promise<ScanPlanData> {
     return this.call<ScanPlanData>(
-      labyrinthNames ? { type: "scanPlan", maxFiles, maxBytes, labyrinthNames } : { type: "scanPlan", maxFiles, maxBytes },
+      labyrinthNames
+        ? { type: "scanPlan", maxFiles, maxBytes, labyrinthNames }
+        : { type: "scanPlan", maxFiles, maxBytes },
     ).promise;
   }
 
@@ -207,7 +226,9 @@ export class WorkerClient {
     labyrinthNames?: readonly string[],
   ): { promise: Promise<ScanSummary>; cancel(): void } {
     const { id, promise } = this.call<ScanSummary>(
-      labyrinthNames ? { type: "scan", maxFiles, maxBytes, labyrinthNames } : { type: "scan", maxFiles, maxBytes },
+      labyrinthNames
+        ? { type: "scan", maxFiles, maxBytes, labyrinthNames }
+        : { type: "scan", maxFiles, maxBytes },
     );
     return { promise, cancel: () => this.sendCancel(id) };
   }

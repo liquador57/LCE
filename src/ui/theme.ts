@@ -41,7 +41,9 @@ const listeners = new Set<(high: boolean) => void>();
 /** Writes the page colours and the `data-contrast` marker for the current choice. */
 function apply(): void {
   const root = document.documentElement;
-  for (const [name, value] of Object.entries(uiCssVars(high ? UI_COLORS.highContrast : UI_COLORS.default))) {
+  for (const [name, value] of Object.entries(
+    uiCssVars(high ? UI_COLORS.highContrast : UI_COLORS.default),
+  )) {
     root.style.setProperty(name, value);
   }
   if (high) root.dataset["contrast"] = "high";
@@ -85,7 +87,10 @@ export function onThemeChange(cb: (high: boolean) => void): () => void {
  * A "High contrast" toggle button (aria-pressed). `compact` shows the shorter "Contrast" (the top bar is
  * crowded) while the accessible name stays "High contrast". `dispose` stops it listening once it is removed.
  */
-export function mountContrastToggle(className: string, compact = false): { button: HTMLButtonElement; dispose(): void } {
+export function mountContrastToggle(
+  className: string,
+  compact = false,
+): { button: HTMLButtonElement; dispose(): void } {
   const button = document.createElement("button");
   button.type = "button";
   button.className = [className, "contrast-toggle"].filter(Boolean).join(" ");

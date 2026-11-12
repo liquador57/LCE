@@ -116,7 +116,12 @@ export function capRooms(root: FolderNode, maxRooms: number): RoomGroup[] {
 
   const heap = new MinHeap();
   const pushLeaf = (w: Work): void =>
-    heap.push({ lab: w.group.kind === "labyrinth" ? 1 : 0, fileCount: w.group.fileCount, id: w.group.id, work: w });
+    heap.push({
+      lab: w.group.kind === "labyrinth" ? 1 : 0,
+      fileCount: w.group.fileCount,
+      id: w.group.id,
+      work: w,
+    });
   for (const w of all) if (w.liveChildren === 0 && w.parent !== undefined) pushLeaf(w);
 
   const removed = new Set<Work>();

@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { bootPlan, decodeLink, defaultSeed, encodeLink, isWellFormedSeed, type LinkState } from "../../src/link/link";
+import {
+  bootPlan,
+  decodeLink,
+  defaultSeed,
+  encodeLink,
+  isWellFormedSeed,
+  type LinkState,
+} from "../../src/link/link";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const gh = (over: Partial<LinkState> = {}): LinkState => ({
@@ -22,7 +29,9 @@ describe("encodeLink", () => {
   });
 
   test("local source", () => {
-    expect(encodeLink({ src: { kind: "local" }, seed: "moss-3", fog: false, gv: 1 })).toBe("#src=local&seed=moss-3&fog=0&gv=1");
+    expect(encodeLink({ src: { kind: "local" }, seed: "moss-3", fog: false, gv: 1 })).toBe(
+      "#src=local&seed=moss-3&fog=0&gv=1",
+    );
   });
 
   test("isWellFormedSeed rejects lone surrogates only", () => {
@@ -68,7 +77,12 @@ describe("decodeLink leniency and errors", () => {
   const ok = `src=local&seed=s&fog=0&gv=1`;
 
   test("unknown keys are ignored", () => {
-    expect(decodeLink(`#${ok}&utm=1&x`)).toEqual({ src: { kind: "local" }, seed: "s", fog: false, gv: 1 });
+    expect(decodeLink(`#${ok}&utm=1&x`)).toEqual({
+      src: { kind: "local" },
+      seed: "s",
+      fog: false,
+      gv: 1,
+    });
   });
 
   test("a missing seed is an error", () => {
@@ -94,23 +108,34 @@ describe("decodeLink leniency and errors", () => {
   });
 
   test("bad src forms are errors", () => {
-    for (const src of ["gh:o/r", "gh:o@" + SHA, "gh:o/r/x@" + SHA, "gh:o r/x@" + SHA, "gl:o/r@" + SHA, "local2", ""]) {
+    for (const src of [
+      "gh:o/r",
+      "gh:o@" + SHA,
+      "gh:o/r/x@" + SHA,
+      "gh:o r/x@" + SHA,
+      "gl:o/r@" + SHA,
+      "local2",
+      "",
+    ]) {
       expect(decodeLink(`#src=${src}&seed=s&fog=0&gv=1`)).toHaveProperty("error");
     }
   });
 
   test("fog is 0 or 1 only", () => {
-    for (const fog of ["2", "true", "", "01"]) expect(decodeLink(`#src=local&seed=s&fog=${fog}&gv=1`)).toHaveProperty("error");
+    for (const fog of ["2", "true", "", "01"])
+      expect(decodeLink(`#src=local&seed=s&fog=${fog}&gv=1`)).toHaveProperty("error");
   });
 
   test("gv must be a positive integer", () => {
-    for (const gv of ["0", "-1", "1.5", "x", ""]) expect(decodeLink(`#src=local&seed=s&fog=0&gv=${gv}`)).toHaveProperty("error");
+    for (const gv of ["0", "-1", "1.5", "x", ""])
+      expect(decodeLink(`#src=local&seed=s&fog=0&gv=${gv}`)).toHaveProperty("error");
   });
 
   test("rooms must be an integer from 1 to 2000", () => {
     expect(decodeLink(`#${ok}&rooms=2000`)).toMatchObject({ rooms: 2000 });
     expect(decodeLink(`#${ok}&rooms=1`)).toMatchObject({ rooms: 1 });
-    for (const r of ["0", "2001", "-3", "2.5", "x", ""]) expect(decodeLink(`#${ok}&rooms=${r}`)).toHaveProperty("error");
+    for (const r of ["0", "2001", "-3", "2.5", "x", ""])
+      expect(decodeLink(`#${ok}&rooms=${r}`)).toHaveProperty("error");
   });
 
   test("lab names must be non-empty", () => {

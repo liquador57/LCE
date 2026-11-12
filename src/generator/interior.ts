@@ -54,9 +54,14 @@ export function generateRoomInterior(
   const rng = deriveRng(seed, "interior:" + room.id);
 
   // Largest files first (ties by path) get chambers; copy so the caller's array is untouched.
-  const bySize = files.filter((f) => f.type !== "dir").sort((a, b) => b.size - a.size || comparePaths(a.path, b.path));
+  const bySize = files
+    .filter((f) => f.type !== "dir")
+    .sort((a, b) => b.size - a.size || comparePaths(a.path, b.path));
   const chosen = bySize.slice(0, MAX_CHAMBERS);
-  const shelf = bySize.slice(MAX_CHAMBERS).map((f) => f.path).sort(comparePaths);
+  const shelf = bySize
+    .slice(MAX_CHAMBERS)
+    .map((f) => f.path)
+    .sort(comparePaths);
 
   // Seeded choice of which side gets chamber #1, so different rooms are not all lopsided alike.
   const firstOnTop = rng.next() < 0.5;
@@ -99,7 +104,12 @@ export function generateRoomInterior(
 
   const exits: RoomInterior["exits"] = [
     { roomId: room.parent ?? "", x: hall.x, y: hall.y + Math.floor(hallH / 2), up: true },
-    ...kids.map((roomId, i) => ({ roomId, x: hall.x + hallW - 1, y: hall.y + 1 + 2 * i, up: false })),
+    ...kids.map((roomId, i) => ({
+      roomId,
+      x: hall.x + hallW - 1,
+      y: hall.y + 1 + 2 * i,
+      up: false,
+    })),
   ];
 
   const w = hallW;
@@ -153,16 +163,25 @@ export function generateFileChamber(
   const free = walk.filter((c) => !(c.x === lectern.x && c.y === lectern.y));
 
   const sortedSyms = [...symbols].sort((a, b) => a.line - b.line); // stable: equal lines keep input order
-  const chests = sortedSyms
-    .slice(0, free.length)
-    .map((s, i) => ({ name: s.name, kind: s.kind, line: s.line, x: (free[i] as { x: number }).x, y: (free[i] as { y: number }).y }));
+  const chests = sortedSyms.slice(0, free.length).map((s, i) => ({
+    name: s.name,
+    kind: s.kind,
+    line: s.line,
+    x: (free[i] as { x: number }).x,
+    y: (free[i] as { y: number }).y,
+  }));
 
   // Traps use whatever the chests left, shuffled so they scatter instead of hugging the walls.
   const rest = rng.shuffle(free.slice(chests.length));
   const traps = [...todos]
     .sort((a, b) => a.line - b.line)
     .slice(0, rest.length)
-    .map((t, i) => ({ line: t.line, tag: t.tag, x: (rest[i] as { x: number }).x, y: (rest[i] as { y: number }).y }));
+    .map((t, i) => ({
+      line: t.line,
+      tag: t.tag,
+      x: (rest[i] as { x: number }).x,
+      y: (rest[i] as { y: number }).y,
+    }));
 
   return { path, size: { w: side, h: side }, chests, traps, lectern, door };
 }

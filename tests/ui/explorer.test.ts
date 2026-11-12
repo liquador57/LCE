@@ -20,7 +20,15 @@ function gridOf(rows: string[]): TileGrid {
     for (let x = 0; x < w; x++) {
       const ch = row[x] ?? " ";
       cells[y * w + x] =
-        ch === "#" ? Tile.Wall : ch === "." ? Tile.Floor : ch === "+" ? Tile.Door : ch === ":" ? Tile.Corridor : Tile.Void;
+        ch === "#"
+          ? Tile.Wall
+          : ch === "."
+            ? Tile.Floor
+            : ch === "+"
+              ? Tile.Door
+              : ch === ":"
+                ? Tile.Corridor
+                : Tile.Void;
     }
   });
   return { w, h, cells, roomAt: new Int32Array(w * h).fill(-1) };
@@ -95,8 +103,15 @@ describe("overview", () => {
     chamberAt: () => null,
     roomAt: (x, y) => {
       if (x <= 4 && y <= 2) return { roomId: "/", folder: "", labyrinth: false, center: at(2, 1) };
-      if (x >= 7 && y <= 2) return { roomId: "src", folder: "src", labyrinth: false, center: at(9, 1) };
-      if (x >= 7 && y >= 4) return { roomId: "node_modules", folder: "node_modules", labyrinth: true, center: at(9, 5) };
+      if (x >= 7 && y <= 2)
+        return { roomId: "src", folder: "src", labyrinth: false, center: at(9, 1) };
+      if (x >= 7 && y >= 4)
+        return {
+          roomId: "node_modules",
+          folder: "node_modules",
+          labyrinth: true,
+          center: at(9, 5),
+        };
       return null;
     },
   };
@@ -116,14 +131,20 @@ describe("overview", () => {
 
   test("interact inside a normal room enters it (the root room has id '/')", () => {
     const inSrc = initialState(grid, at(9, 1));
-    expect(step(inSrc, { type: "interact" }, scene).effects).toEqual([{ type: "enterRoom", roomId: "src" }]);
+    expect(step(inSrc, { type: "interact" }, scene).effects).toEqual([
+      { type: "enterRoom", roomId: "src" },
+    ]);
     const inRoot = initialState(grid, at(2, 1));
-    expect(step(inRoot, { type: "interact" }, scene).effects).toEqual([{ type: "enterRoom", roomId: "/" }]);
+    expect(step(inRoot, { type: "interact" }, scene).effects).toEqual([
+      { type: "enterRoom", roomId: "/" },
+    ]);
   });
 
   test("interact inside a labyrinth only selects (labyrinths cannot be entered)", () => {
     const s = initialState(grid, at(9, 5));
-    expect(step(s, { type: "interact" }, scene).effects).toEqual([{ type: "select", path: "node_modules" }]);
+    expect(step(s, { type: "interact" }, scene).effects).toEqual([
+      { type: "select", path: "node_modules" },
+    ]);
   });
 
   test("interact in a corridor does nothing", () => {
@@ -152,7 +173,14 @@ describe("overview", () => {
 // ---------------------------------------------------------------- room interior
 describe("room interior", () => {
   //   chamber (x0..4, y0..2) with its door at (2,2); hall row y4; up exit (0,4); child exit (8,4)
-  const grid = gridOf(["#####    ", "#...#    ", "##+##    ", "#########", "+.......+", "#########"]);
+  const grid = gridOf([
+    "#####    ",
+    "#...#    ",
+    "##+##    ",
+    "#########",
+    "+.......+",
+    "#########",
+  ]);
   const cells: Record<string, CellInfo> = {
     "2,2": { kind: "chamberDoor", path: "src/a.ts" },
     "0,4": { kind: "exit", roomId: "", up: true },
@@ -175,7 +203,11 @@ describe("room interior", () => {
 
   test("stepping into a chamber's rect selects its file once", () => {
     const row = gridOf(["....."]);
-    const sc: SceneLookup = { at: () => null, chamberAt: (x) => (x <= 2 ? "src/a.ts" : null), roomAt: () => null };
+    const sc: SceneLookup = {
+      at: () => null,
+      chamberAt: (x) => (x <= 2 ? "src/a.ts" : null),
+      roomAt: () => null,
+    };
     const r = step(inRoom(at(3, 0), row), { type: "move", dx: -1, dy: 0 }, sc);
     expect(r.effects).toEqual([{ type: "select", path: "src/a.ts" }]);
     expect(step(r.state, { type: "move", dx: -1, dy: 0 }, sc).effects).toEqual([]); // still the same chamber
@@ -196,13 +228,19 @@ describe("room interior", () => {
 
   test("click on a chamber jumps into that file; elsewhere nothing", () => {
     const s = inRoom(at(4, 4));
-    expect(step(s, { type: "click", x: 3, y: 1 }, scene).effects).toEqual([{ type: "enterFile", path: "src/a.ts" }]);
+    expect(step(s, { type: "click", x: 3, y: 1 }, scene).effects).toEqual([
+      { type: "enterFile", path: "src/a.ts" },
+    ]);
     expect(step(s, { type: "click", x: 5, y: 4 }, scene)).toEqual({ state: s, effects: [] });
   });
 
   test("interact on a chamber door, or inside the chamber, enters it", () => {
-    expect(step(inRoom(at(2, 2)), { type: "interact" }, scene).effects).toEqual([{ type: "enterFile", path: "src/a.ts" }]);
-    expect(step(inRoom(at(1, 1)), { type: "interact" }, scene).effects).toEqual([{ type: "enterFile", path: "src/a.ts" }]);
+    expect(step(inRoom(at(2, 2)), { type: "interact" }, scene).effects).toEqual([
+      { type: "enterFile", path: "src/a.ts" },
+    ]);
+    expect(step(inRoom(at(1, 1)), { type: "interact" }, scene).effects).toEqual([
+      { type: "enterFile", path: "src/a.ts" },
+    ]);
   });
 });
 
@@ -216,11 +254,21 @@ describe("file chamber", () => {
     "1,1": { kind: "chest", line: 12, name: "parse" },
     "3,1": { kind: "trap", line: 30, tag: "TODO" },
   };
-  const scene: SceneLookup = { at: (x, y) => cells[`${x},${y}`] ?? null, chamberAt: () => null, roomAt: () => null };
+  const scene: SceneLookup = {
+    at: (x, y) => cells[`${x},${y}`] ?? null,
+    chamberAt: () => null,
+    roomAt: () => null,
+  };
   const level: Level = { kind: "file", roomId: "src", path: "src/a.ts" };
   const roomGrid = gridOf(["......"]);
-  const inRoomState = enterLevel(initialState(gridOf(["...."]), at(0, 0)), { kind: "room", roomId: "src" }, roomGrid, at(4, 0));
-  const inFile = (p: { x: number; y: number }): ExplorerState => enterLevel(inRoomState, level, grid, p);
+  const inRoomState = enterLevel(
+    initialState(gridOf(["...."]), at(0, 0)),
+    { kind: "room", roomId: "src" },
+    roomGrid,
+    at(4, 0),
+  );
+  const inFile = (p: { x: number; y: number }): ExplorerState =>
+    enterLevel(inRoomState, level, grid, p);
 
   test("stepping onto a chest opens the code at its line", () => {
     const r = step(inFile(at(1, 2)), { type: "move", dx: 0, dy: -1 }, scene);
@@ -256,8 +304,12 @@ describe("file chamber", () => {
 
   test("clicking a chest or the lectern opens code; elsewhere (even the door) nothing", () => {
     const s = inFile(at(2, 2));
-    expect(step(s, { type: "click", x: 1, y: 1 }, scene).effects).toEqual([{ type: "openCode", path: "src/a.ts", line: 12 }]);
-    expect(step(s, { type: "click", x: 2, y: 3 }, scene).effects).toEqual([{ type: "openCode", path: "src/a.ts", line: 1 }]);
+    expect(step(s, { type: "click", x: 1, y: 1 }, scene).effects).toEqual([
+      { type: "openCode", path: "src/a.ts", line: 12 },
+    ]);
+    expect(step(s, { type: "click", x: 2, y: 3 }, scene).effects).toEqual([
+      { type: "openCode", path: "src/a.ts", line: 1 },
+    ]);
     expect(step(s, { type: "click", x: 2, y: 2 }, scene)).toEqual({ state: s, effects: [] });
     expect(step(s, { type: "click", x: 2, y: 4 }, scene)).toEqual({ state: s, effects: [] });
   });
@@ -333,7 +385,10 @@ describe("up, enterLevel and jump", () => {
     const s = enterLevel(initialState(ovGrid, at(0, 0)), room, roomGrid, at(1, 1));
     expect(step(s, { type: "jump", target: room }, emptyScene)).toEqual({ state: s, effects: [] });
     const o = initialState(ovGrid, at(0, 0));
-    expect(step(o, { type: "jump", target: OVERVIEW }, emptyScene)).toEqual({ state: o, effects: [] });
+    expect(step(o, { type: "jump", target: OVERVIEW }, emptyScene)).toEqual({
+      state: o,
+      effects: [],
+    });
   });
 });
 

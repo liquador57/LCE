@@ -69,7 +69,10 @@ describe("readDirectoryHandle", () => {
         return new File(["x"], name, { lastModified: T });
       },
     });
-    const root = dirH("r", Array.from({ length: 100 }, (_, i) => slow(`f${i}.ts`)));
+    const root = dirH(
+      "r",
+      Array.from({ length: 100 }, (_, i) => slow(`f${i}.ts`)),
+    );
     const { entries, skipped } = await readDirectoryHandle(root);
     expect(entries).toHaveLength(100);
     expect(skipped).toBe(0);
@@ -80,7 +83,10 @@ describe("readDirectoryHandle", () => {
   });
 
   it("reports progress as entries are found, ending at the full count", async () => {
-    const root = dirH("r", Array.from({ length: 450 }, (_, i) => fileH(`f${i}.ts`)));
+    const root = dirH(
+      "r",
+      Array.from({ length: 450 }, (_, i) => fileH(`f${i}.ts`)),
+    );
     const seen: number[] = [];
     const { entries } = await readDirectoryHandle(root, (n) => seen.push(n));
     expect(entries).toHaveLength(450);

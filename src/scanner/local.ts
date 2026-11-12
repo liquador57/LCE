@@ -171,7 +171,10 @@ async function legacyChildren(dir: LegacyDirEntry): Promise<LegacyEntry[]> {
   }
 }
 
-async function readLegacyEntry(root: LegacyDirEntry, onProgress?: ReadProgress): Promise<LocalResult> {
+async function readLegacyEntry(
+  root: LegacyDirEntry,
+  onProgress?: ReadProgress,
+): Promise<LocalResult> {
   const entries: RawEntry[] = [];
   const files: LocalFiles = new Map();
   let skipped = 0;
@@ -193,7 +196,9 @@ async function readLegacyEntry(root: LegacyDirEntry, onProgress?: ReadProgress):
         stack.push({ dir: child as LegacyDirEntry, prefix: path + "/" });
       } else if (child.isFile) {
         try {
-          const file = await new Promise<File>((ok, fail) => (child as LegacyFileEntry).file(ok, fail));
+          const file = await new Promise<File>((ok, fail) =>
+            (child as LegacyFileEntry).file(ok, fail),
+          );
           entries.push({ path, kind: "file", size: file.size, modified: file.lastModified });
           files.set(path, file);
         } catch {
@@ -232,7 +237,10 @@ export async function readDataTransfer(
 
   const entry = item.webkitGetAsEntry() as LegacyEntry | null;
   if (entry && entry.isDirectory) {
-    return { ...(await readLegacyEntry(entry as LegacyDirEntry, onProgress)), rootName: entry.name };
+    return {
+      ...(await readLegacyEntry(entry as LegacyDirEntry, onProgress)),
+      rootName: entry.name,
+    };
   }
   return empty;
 }

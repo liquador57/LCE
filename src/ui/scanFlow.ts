@@ -57,10 +57,15 @@ export class ScanFlow {
   async begin(): Promise<void> {
     try {
       const limits = this.limits();
-      const plan = await this.opts.client.scanPlan(limits.maxFiles, limits.maxBytes, this.opts.labyrinthNames);
+      const plan = await this.opts.client.scanPlan(
+        limits.maxFiles,
+        limits.maxBytes,
+        this.opts.labyrinthNames,
+      );
       if (this.disposed) return;
       if (this.opts.kind === "local") this.start(plan.count);
-      else if (plan.count > 0) this.setStatus({ kind: "offer", count: plan.count, bytes: plan.bytes });
+      else if (plan.count > 0)
+        this.setStatus({ kind: "offer", count: plan.count, bytes: plan.bytes });
     } catch {
       // The scan is an extra: if even the plan fails, the map simply stays without trap counts.
     }
@@ -74,7 +79,8 @@ export class ScanFlow {
   /** A batch of results arrived: tally its TODOs and schedule a signals refresh. */
   onUpdate(results: ScanResults): void {
     for (const scan of Object.values(results)) this.todos += scan.todos.length;
-    if (this.timer === null && !this.disposed) this.timer = setTimeout(() => void this.refresh(), REFRESH_MS);
+    if (this.timer === null && !this.disposed)
+      this.timer = setTimeout(() => void this.refresh(), REFRESH_MS);
   }
 
   /** Cancels a running scan and stops reacting to anything (a new source or page replaced this one). */
@@ -88,7 +94,9 @@ export class ScanFlow {
   }
 
   private limits(): { maxFiles: number; maxBytes: number } {
-    return this.opts.kind === "local" ? { maxFiles: Infinity, maxBytes: Infinity } : GITHUB_SCAN_LIMITS;
+    return this.opts.kind === "local"
+      ? { maxFiles: Infinity, maxBytes: Infinity }
+      : GITHUB_SCAN_LIMITS;
   }
 
   /** Starts the scan and returns at once; `finish` reports how it ended. */
@@ -104,7 +112,11 @@ export class ScanFlow {
     this.todos = 0;
     this.setStatus({ kind: "running", done: 0, total: expected });
     const limits = this.limits();
-    const scan = this.opts.client.startScan(limits.maxFiles, limits.maxBytes, this.opts.labyrinthNames);
+    const scan = this.opts.client.startScan(
+      limits.maxFiles,
+      limits.maxBytes,
+      this.opts.labyrinthNames,
+    );
     this.run = scan;
     void this.finish(scan.promise);
   }
@@ -134,7 +146,14 @@ export class ScanFlow {
   private setStatus(status: ScanStatus, announce = false): void {
     this.status = status;
     this.ui?.render(status);
-    if (announce) this.say(status.kind === "done" ? doneText(status.todos, status.skipped) : status.kind === "stopped" ? status.message : "");
+    if (announce)
+      this.say(
+        status.kind === "done"
+          ? doneText(status.todos, status.skipped)
+          : status.kind === "stopped"
+            ? status.message
+            : "",
+      );
   }
 
   private async refresh(): Promise<void> {

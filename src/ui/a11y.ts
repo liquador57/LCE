@@ -32,7 +32,10 @@ const plural = (n: number, one: string, many = one + "s"): string => `${n} ${n =
 function capped(items: A11yItem[], what: string, h: A11yHandlers): A11yItem[] {
   if (items.length <= MAX_ITEMS) return items;
   const hidden = items.length - MAX_ITEMS;
-  return [...items.slice(0, MAX_ITEMS), { label: `${hidden} more ${what}: search to find them (/)`, action: () => h.search() }];
+  return [
+    ...items.slice(0, MAX_ITEMS),
+    { label: `${hidden} more ${what}: search to find them (/)`, action: () => h.search() },
+  ];
 }
 
 /**
@@ -58,7 +61,10 @@ export function buildOverviewItems(
     const folder = room.folders[0] ?? room.id;
     if (explored && !explored.has(room.id)) {
       if (passages.has(room.id)) {
-        items.push({ label: `Unexplored passage to ${basename(folder)}`, action: () => h.explore(room.id) });
+        items.push({
+          label: `Unexplored passage to ${basename(folder)}`,
+          action: () => h.explore(room.id),
+        });
       }
       continue;
     }
@@ -70,7 +76,10 @@ export function buildOverviewItems(
       continue;
     }
     const name = room.kind === "entrance" ? repoName : folder;
-    items.push({ label: `Enter ${name} (${plural(room.fileCount, "file")})`, action: () => h.goRoom(room.id) });
+    items.push({
+      label: `Enter ${name} (${plural(room.fileCount, "file")})`,
+      action: () => h.goRoom(room.id),
+    });
   }
   return capped(items, "rooms", h);
 }
@@ -80,8 +89,10 @@ export function buildInteriorItems(interior: RoomInterior, h: A11yHandlers): A11
   for (const e of interior.exits) {
     if (!e.up) items.push({ label: `Enter ${e.roomId}`, action: () => h.goRoom(e.roomId) });
   }
-  for (const c of interior.chambers) items.push({ label: `Open ${c.path}`, action: () => h.openFile(c.path) });
-  for (const p of interior.shelf) items.push({ label: `Open ${p} (on the shelf)`, action: () => h.openFile(p) });
+  for (const c of interior.chambers)
+    items.push({ label: `Open ${c.path}`, action: () => h.openFile(c.path) });
+  for (const p of interior.shelf)
+    items.push({ label: `Open ${p} (on the shelf)`, action: () => h.openFile(p) });
   // Keep "Up" first even when the list is cut.
   return capped(items, "files", h);
 }
@@ -92,9 +103,13 @@ export function buildChamberItems(chamber: FileChamber, h: A11yHandlers): A11yIt
   const path = chamber.path;
   const items: A11yItem[] = [{ label: "Read code", action: () => h.openCode(path, 1) }];
   for (const c of chamber.chests) {
-    items.push({ label: `${KIND_LABEL[c.kind]} ${c.name}, line ${c.line}`, action: () => h.openCode(path, c.line) });
+    items.push({
+      label: `${KIND_LABEL[c.kind]} ${c.name}, line ${c.line}`,
+      action: () => h.openCode(path, c.line),
+    });
   }
-  for (const t of chamber.traps) items.push({ label: `${t.tag}, line ${t.line}`, action: () => h.openCode(path, t.line) });
+  for (const t of chamber.traps)
+    items.push({ label: `${t.tag}, line ${t.line}`, action: () => h.openCode(path, t.line) });
   // Cut the long middle, never the way out.
   return [...capped(items, "items", h), { label: "Up", action: () => h.up() }];
 }

@@ -27,10 +27,14 @@ export type BreadcrumbSegment = {
 export const ROOT_FOLDER_LABEL = "(root folder)";
 
 /** One segment per level from the overview down to the current one. */
-export function breadcrumbSegments(repoName: string, levels: readonly Level[]): BreadcrumbSegment[] {
+export function breadcrumbSegments(
+  repoName: string,
+  levels: readonly Level[],
+): BreadcrumbSegment[] {
   return levels.map((level, depth) => {
     if (level.kind === "overview") return { label: repoName, depth };
-    if (level.kind === "room") return { label: level.roomId === ENTRANCE_ROOM_ID ? ROOT_FOLDER_LABEL : level.roomId, depth };
+    if (level.kind === "room")
+      return { label: level.roomId === ENTRANCE_ROOM_ID ? ROOT_FOLDER_LABEL : level.roomId, depth };
     return { label: basename(level.path), depth };
   });
 }
@@ -83,7 +87,10 @@ export function describeTarget(t: DetailsTarget): DetailsText {
   const title = t.path === "" ? ROOT_FOLDER_LABEL : t.path;
   if (t.kind === "folder") {
     // A room can swallow small neighbouring folders ("annexes"); list them so nothing is hidden.
-    const folders = t.folders.length > 1 ? `${t.folders.length} (${t.folders.join(", ")})` : String(t.folders.length);
+    const folders =
+      t.folders.length > 1
+        ? `${t.folders.length} (${t.folders.join(", ")})`
+        : String(t.folders.length);
     return {
       title,
       rows: [
@@ -126,13 +133,22 @@ export const LEGEND_ENTRIES: readonly LegendEntry[] = [
 
 // ---- signals (bosses, traps, ...) in the details panel -------------------------------------
 
-export type SignalCounts = { bosses: number; traps: number; monsters: number; recent: number; cobwebs: number };
+export type SignalCounts = {
+  bosses: number;
+  traps: number;
+  monsters: number;
+  recent: number;
+  cobwebs: number;
+};
 
 /**
  * Totals the signals of every file directly inside `folders` (a room and its annex folders).
  * `traps` counts TODO/FIXME markers; the others count files.
  */
-export function countSignals(features: Readonly<Record<string, readonly Feature[]>>, folders: readonly string[]): SignalCounts {
+export function countSignals(
+  features: Readonly<Record<string, readonly Feature[]>>,
+  folders: readonly string[],
+): SignalCounts {
   const counts: SignalCounts = { bosses: 0, traps: 0, monsters: 0, recent: 0, cobwebs: 0 };
   const inRoom = new Set(folders);
   for (const [path, fs] of Object.entries(features)) {
@@ -157,7 +173,10 @@ export function roomSignalRows(
   folders: readonly string[],
   notes: readonly string[],
 ): [string, string][] {
-  return [["Signals", countsText(countSignals(features, folders))], ...notes.map((n): [string, string] => ["Note", n])];
+  return [
+    ["Signals", countsText(countSignals(features, folders))],
+    ...notes.map((n): [string, string] => ["Note", n]),
+  ];
 }
 
 const FEATURE_LABELS: Record<Feature["kind"], string> = {

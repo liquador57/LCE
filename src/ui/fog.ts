@@ -16,7 +16,8 @@ const SAVE_DEBOUNCE_MS = 500;
  * has different folders, so it starts fresh); a local folder is identified by its name only.
  */
 export function explorationKey(src: SourceRef, seed: string): string {
-  const who = src.kind === "github" ? `gh:${src.owner}/${src.repo}@${src.sha}` : `local:${src.name}`;
+  const who =
+    src.kind === "github" ? `gh:${src.owner}/${src.repo}@${src.sha}` : `local:${src.name}`;
   return `lce:explored:${who}:${seed}`;
 }
 
@@ -48,7 +49,8 @@ export class Explored {
   ) {
     try {
       const parsed: unknown = JSON.parse(this.storage?.getItem(key) ?? "null");
-      if (Array.isArray(parsed)) for (const id of parsed) if (typeof id === "string") this.ids.add(id);
+      if (Array.isArray(parsed))
+        for (const id of parsed) if (typeof id === "string") this.ids.add(id);
     } catch {
       // unreadable storage or bad JSON: start fresh
     }
@@ -142,7 +144,11 @@ export function revealMask(
 
   // The square window around the player (Chebyshev distance is exactly a square), clipped to the grid.
   for (let y = Math.max(0, player.y - radius); y <= Math.min(h - 1, player.y + radius); y++) {
-    mask.fill(1, y * w + Math.max(0, player.x - radius), y * w + Math.min(w - 1, player.x + radius) + 1);
+    mask.fill(
+      1,
+      y * w + Math.max(0, player.x - radius),
+      y * w + Math.min(w - 1, player.x + radius) + 1,
+    );
   }
   return mask;
 }
@@ -188,8 +194,16 @@ export type FogControls = {
  * "Reset exploration? Yes / No" question (no window.confirm) just before the toolbar's last button.
  * The percentage and Reset only show while fog is on.
  */
-export function mountFogControls(toolbar: HTMLElement, enabled: boolean, handlers: FogControlsHandlers): FogControls {
-  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text: string): HTMLElementTagNameMap[K] => {
+export function mountFogControls(
+  toolbar: HTMLElement,
+  enabled: boolean,
+  handlers: FogControlsHandlers,
+): FogControls {
+  const make = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className: string,
+    text: string,
+  ): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag);
     node.className = className;
     node.textContent = text;

@@ -1,13 +1,18 @@
 import { expect, test } from "@playwright/test";
 import { readFixture } from "./fixture";
 
-test("fog of war: F toggles it, the link follows, exploring raises the percentage and is saved", async ({ page }) => {
+test("fog of war: F toggles it, the link follows, exploring raises the percentage and is saved", async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto("/");
   await page.waitForFunction(() => typeof window.__lceLoadFixture === "function");
-  await page.evaluate(([f, name]) => window.__lceLoadFixture?.(f as never, name as string), [readFixture(), "sample-repo"] as const);
+  await page.evaluate(([f, name]) => window.__lceLoadFixture?.(f as never, name as string), [
+    readFixture(),
+    "sample-repo",
+  ] as const);
   await expect(page.locator("canvas.map-canvas")).toBeVisible();
 
   // Off by default: no counter, link says fog=0.
@@ -22,7 +27,8 @@ test("fog of war: F toggles it, the link follows, exploring raises the percentag
   expect(await page.evaluate(() => location.hash)).toContain("fog=1");
   const percent = page.locator(".fog-percent");
   await expect(percent).toBeVisible();
-  const read = async (): Promise<number> => Number(/(\d+)%/.exec((await percent.textContent()) ?? "")?.[1]);
+  const read = async (): Promise<number> =>
+    Number(/(\d+)%/.exec((await percent.textContent()) ?? "")?.[1]);
   const before = await read();
   expect(before).toBeGreaterThan(0); // the entrance is explored from the start
   expect(before).toBeLessThan(100);
@@ -37,7 +43,10 @@ test("fog of war: F toggles it, the link follows, exploring raises the percentag
   const seed = await page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("seed"));
   await expect
     .poll(() =>
-      page.evaluate((k) => (JSON.parse(localStorage.getItem(k) ?? "[]") as string[]).length, `lce:explored:local:sample-repo:${seed}`),
+      page.evaluate(
+        (k) => (JSON.parse(localStorage.getItem(k) ?? "[]") as string[]).length,
+        `lce:explored:local:sample-repo:${seed}`,
+      ),
     )
     .toBeGreaterThanOrEqual(2);
 

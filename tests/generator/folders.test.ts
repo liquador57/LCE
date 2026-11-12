@@ -87,7 +87,15 @@ describe("buildFolderTree", () => {
 
   it("empty tree gives just a root", () => {
     const root = buildFolderTree(normalize([], local), DEFAULT_LABYRINTHS, "empty");
-    expect(root).toEqual({ path: "", name: "empty", files: [], children: [], fileCount: 0, bytes: 0, labyrinth: false });
+    expect(root).toEqual({
+      path: "",
+      name: "empty",
+      files: [],
+      children: [],
+      fileCount: 0,
+      bytes: 0,
+      labyrinth: false,
+    });
   });
 });
 

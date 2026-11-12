@@ -4,8 +4,26 @@ import { HELP_ROWS, keyLabel } from "../../src/ui/helpLogic";
 
 // Every key keyCommand understands (spec section 7). Keep in step with keyCommand.
 const ALL_KEYS = [
-  "w", "a", "s", "d", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
-  "Enter", "e", "Escape", "Backspace", "/", "+", "=", "-", "m", "l", "f", "?",
+  "w",
+  "a",
+  "s",
+  "d",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Enter",
+  "e",
+  "Escape",
+  "Backspace",
+  "/",
+  "+",
+  "=",
+  "-",
+  "m",
+  "l",
+  "f",
+  "?",
 ];
 
 describe("help overlay content", () => {

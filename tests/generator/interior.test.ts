@@ -93,7 +93,8 @@ describe("generateRoomInterior", () => {
     expect(r.chambers).toEqual([]);
     expect(r.shelf).toEqual([]);
     const s = generateRoomInterior(room(), [file("a", 0), file("b", 1024 * 1024)], [], "s");
-    const side = (p: string): number => (s.chambers.find((c) => c.path === p) as { rect: Rect }).rect.w;
+    const side = (p: string): number =>
+      (s.chambers.find((c) => c.path === p) as { rect: Rect }).rect.w;
     expect(side("a")).toBe(3);
     expect(side("b")).toBe(7);
   });
@@ -172,7 +173,11 @@ describe("generateFileChamber", () => {
   });
 
   it("drops symbols that do not fit and grows with line count", () => {
-    const big = Array.from({ length: 100 }, (_, i) => ({ kind: "function" as const, name: "f", line: i + 1 }));
+    const big = Array.from({ length: 100 }, (_, i) => ({
+      kind: "function" as const,
+      name: "f",
+      line: i + 1,
+    }));
     const c = generateFileChamber("a.ts", 0, big, [], "s");
     expect(c.size.w).toBe(7);
     expect(c.chests).toHaveLength(24); // 5x5 floor minus the lectern

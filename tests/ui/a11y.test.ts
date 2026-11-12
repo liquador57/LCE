@@ -43,7 +43,13 @@ describe("buildOverviewItems", () => {
     expect(items.some((i) => i.label.startsWith("Enter sample-repo ("))).toBe(true);
   });
   test("labyrinths are inspected, never entered", () => {
-    const lab: Room = { ...sampleRoom, id: "vendor_x", folders: ["vendor_x"], kind: "labyrinth", fileCount: 9 };
+    const lab: Room = {
+      ...sampleRoom,
+      id: "vendor_x",
+      folders: ["vendor_x"],
+      kind: "labyrinth",
+      fileCount: 9,
+    };
     const d = { ...dungeon, rooms: [...dungeon.rooms, lab] };
     const h = handlers();
     const item = buildOverviewItems(d, "r", h).find((i) => i.label.includes("vendor_x"));
@@ -55,7 +61,11 @@ describe("buildOverviewItems", () => {
   test("long lists are capped with a search shortcut as the last item", () => {
     const many = {
       ...dungeon,
-      rooms: Array.from({ length: 400 }, (_, i): Room => ({ ...sampleRoom, id: `d${i}`, folders: [`d${i}`] })),
+      rooms: Array.from({ length: 400 }, (_, i): Room => ({
+        ...sampleRoom,
+        id: `d${i}`,
+        folders: [`d${i}`],
+      })),
     };
     const h = handlers();
     const items = buildOverviewItems(many, "r", h);
@@ -69,7 +79,9 @@ describe("buildOverviewItems", () => {
 
 describe("buildOverviewItems with fog", () => {
   const entrance = dungeon.rooms.find((r) => r.kind === "entrance") as Room;
-  const neighbours = dungeon.corridors.filter((c) => c.from === entrance.id || c.to === entrance.id).map((c) => (c.from === entrance.id ? c.to : c.from));
+  const neighbours = dungeon.corridors
+    .filter((c) => c.from === entrance.id || c.to === entrance.id)
+    .map((c) => (c.from === entrance.id ? c.to : c.from));
 
   test("lists explored rooms plus rooms one corridor away, the latter as unexplored passages", () => {
     const explored = new Set([entrance.id]);
@@ -90,7 +102,9 @@ describe("buildOverviewItems with fog", () => {
     expect(items.some((i) => i.label === `Unexplored passage to ${base}`)).toBe(true);
   });
   test("without fog every room is listed", () => {
-    expect(buildOverviewItems(dungeon, "sample-repo", handlers(), null)).toHaveLength(dungeon.rooms.length);
+    expect(buildOverviewItems(dungeon, "sample-repo", handlers(), null)).toHaveLength(
+      dungeon.rooms.length,
+    );
   });
 });
 
@@ -142,7 +156,12 @@ describe("buildChamberItems", () => {
   test("lectern, chests, traps and Up with line numbers", () => {
     const h = handlers();
     const items = buildChamberItems(chamber, h);
-    expect(items.map((i) => i.label)).toEqual(["Read code", "Function upper, line 2", "TODO, line 3", "Up"]);
+    expect(items.map((i) => i.label)).toEqual([
+      "Read code",
+      "Function upper, line 2",
+      "TODO, line 3",
+      "Up",
+    ]);
     items[0]?.action();
     expect(h.openCode).toHaveBeenLastCalledWith("src/util/strings.ts", 1);
     items[1]?.action();
@@ -156,11 +175,19 @@ describe("buildChamberItems", () => {
 
 describe("announceEnter", () => {
   test("rooms use singular and plural", () => {
-    expect(announceEnter({ kind: "room", name: "src/util", files: 5, exits: 2 })).toBe("Entered src/util — 5 files, 2 exits");
-    expect(announceEnter({ kind: "room", name: "a", files: 1, exits: 1 })).toBe("Entered a — 1 file, 1 exit");
+    expect(announceEnter({ kind: "room", name: "src/util", files: 5, exits: 2 })).toBe(
+      "Entered src/util — 5 files, 2 exits",
+    );
+    expect(announceEnter({ kind: "room", name: "a", files: 1, exits: 1 })).toBe(
+      "Entered a — 1 file, 1 exit",
+    );
   });
   test("files and the overview", () => {
-    expect(announceEnter({ kind: "file", name: "a.ts", chests: 2, traps: 1 })).toBe("Entered a.ts — 2 functions, 1 TODO");
-    expect(announceEnter({ kind: "overview", name: "r", rooms: 3 })).toBe("Back on the map of r — 3 rooms");
+    expect(announceEnter({ kind: "file", name: "a.ts", chests: 2, traps: 1 })).toBe(
+      "Entered a.ts — 2 functions, 1 TODO",
+    );
+    expect(announceEnter({ kind: "overview", name: "r", rooms: 3 })).toBe(
+      "Back on the map of r — 3 rooms",
+    );
   });
 });

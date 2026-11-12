@@ -2,11 +2,19 @@ import { describe, expect, it } from "vitest";
 import { generate } from "../../src/generator/generate";
 import { generateFileChamber, generateRoomInterior } from "../../src/generator/interior";
 import { normalize } from "../../src/scanner/normalize";
-import { isWalkable, rasterizeChamber, rasterizeDungeon, rasterizeInterior, Tile, type TileGrid } from "../../src/render/raster";
+import {
+  isWalkable,
+  rasterizeChamber,
+  rasterizeDungeon,
+  rasterizeInterior,
+  Tile,
+  type TileGrid,
+} from "../../src/render/raster";
 import type { Dungeon, FileNode, Rect } from "../../src/core/types";
 import { fixtureEntries } from "../helpers/fixture";
 
-const dungeon = (): Dungeon => generate(normalize(fixtureEntries(), { kind: "local", name: "fixture" }), "seed-a");
+const dungeon = (): Dungeon =>
+  generate(normalize(fixtureEntries(), { kind: "local", name: "fixture" }), "seed-a");
 
 const at = (g: TileGrid, x: number, y: number): Tile => g.cells[y * g.w + x] as Tile;
 const center = (r: Rect) => ({ x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2) });
@@ -17,7 +25,12 @@ function flood(g: TileGrid, sx: number, sy: number): Set<string> {
   const stack = [[sx, sy] as [number, number]];
   while (stack.length > 0) {
     const [x, y] = stack.pop() as [number, number];
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
       const nx = x + dx;
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= g.w || ny >= g.h || seen.has(`${nx},${ny}`)) continue;
@@ -66,7 +79,9 @@ describe("rasterizeDungeon", () => {
       }
     }
     expect(n).toBeGreaterThan(0);
-    expect(d.corridors.some((c) => c.tiles.some(([x, y]) => at(g, x, y) === Tile.Corridor))).toBe(true);
+    expect(d.corridors.some((c) => c.tiles.some(([x, y]) => at(g, x, y) === Tile.Corridor))).toBe(
+      true,
+    );
   });
 
   it("leaves void outside rooms and corridors and roomAt -1 there", () => {
@@ -94,9 +109,14 @@ describe("isWalkable", () => {
 
 describe("rasterizeInterior", () => {
   const d = dungeon();
-  const room = [...d.rooms].sort((a, b) => b.fileCount - a.fileCount)[0] as Dungeon["rooms"][number];
+  const room = [...d.rooms].sort(
+    (a, b) => b.fileCount - a.fileCount,
+  )[0] as Dungeon["rooms"][number];
   const files: FileNode[] = Array.from({ length: 9 }, (_, i) => ({
-    path: `f${i}.ts`, type: "file", size: 100 * (i + 1) * (i + 1), ext: "ts",
+    path: `f${i}.ts`,
+    type: "file",
+    size: 100 * (i + 1) * (i + 1),
+    ext: "ts",
   }));
   const interior = generateRoomInterior(room, files, ["a/b", "a/c"], "seed-a");
   const g = rasterizeInterior(interior);
@@ -125,7 +145,10 @@ describe("rasterizeInterior", () => {
 
   it("puts a non-walkable shelf in the hall when files overflow", () => {
     const many: FileNode[] = Array.from({ length: 50 }, (_, i) => ({
-      path: `g${String(i).padStart(2, "0")}.ts`, type: "file", size: 10 + i, ext: "ts",
+      path: `g${String(i).padStart(2, "0")}.ts`,
+      type: "file",
+      size: 10 + i,
+      ext: "ts",
     }));
     const withShelf = generateRoomInterior(room, many, [], "seed-a");
     const big = rasterizeInterior(withShelf);

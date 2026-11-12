@@ -11,10 +11,21 @@ export type SymbolKind = "function" | "class" | "section";
 export type OutlineSymbol = { kind: SymbolKind; name: string; line: number };
 
 const LANG_BY_EXT: Record<string, Lang> = {
-  ts: "js", tsx: "js", js: "js", jsx: "js", mjs: "js", cjs: "js",
+  ts: "js",
+  tsx: "js",
+  js: "js",
+  jsx: "js",
+  mjs: "js",
+  cjs: "js",
   py: "py",
-  c: "c", h: "c",
-  cpp: "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp", hh: "cpp", hxx: "cpp",
+  c: "c",
+  h: "c",
+  cpp: "cpp",
+  cc: "cpp",
+  cxx: "cpp",
+  hpp: "cpp",
+  hh: "cpp",
+  hxx: "cpp",
   cs: "cs",
   java: "java",
   go: "go",
@@ -49,7 +60,8 @@ function markdownHeadings(text: string): OutlineSymbol[] {
     }
     if (fence !== null) continue;
     const h = HEADING.exec(line);
-    if (h && (h[2] as string) !== "") out.push({ kind: "section", name: h[2] as string, line: i + 1 });
+    if (h && (h[2] as string) !== "")
+      out.push({ kind: "section", name: h[2] as string, line: i + 1 });
   }
   return out;
 }

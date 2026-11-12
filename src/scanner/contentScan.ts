@@ -38,19 +38,66 @@ export function isBinary(bytes: Uint8Array): boolean {
 
 export const BINARY_EXTS: ReadonlySet<string> = new Set([
   // images
-  "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp", "avif", "tiff", "psd",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "bmp",
+  "ico",
+  "webp",
+  "avif",
+  "tiff",
+  "psd",
   // fonts
-  "woff", "woff2", "ttf", "otf", "eot",
+  "woff",
+  "woff2",
+  "ttf",
+  "otf",
+  "eot",
   // archives
-  "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "tar", "jar", "war",
+  "zip",
+  "gz",
+  "tgz",
+  "bz2",
+  "xz",
+  "7z",
+  "rar",
+  "tar",
+  "jar",
+  "war",
   // media
-  "mp3", "mp4", "wav", "ogg", "flac", "mov", "avi", "mkv", "webm",
+  "mp3",
+  "mp4",
+  "wav",
+  "ogg",
+  "flac",
+  "mov",
+  "avi",
+  "mkv",
+  "webm",
   // compiled binaries
-  "exe", "dll", "so", "dylib", "o", "a", "lib", "bin", "class", "pyc", "wasm",
+  "exe",
+  "dll",
+  "so",
+  "dylib",
+  "o",
+  "a",
+  "lib",
+  "bin",
+  "class",
+  "pyc",
+  "wasm",
   // documents
-  "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+  "pdf",
+  "doc",
+  "docx",
+  "xls",
+  "xlsx",
+  "ppt",
+  "pptx",
   // databases
-  "sqlite", "db",
+  "sqlite",
+  "db",
   // bun lockfile
   "lockb",
 ]);
@@ -79,7 +126,9 @@ export function selectScanTargets(
   labyrinthNames: readonly string[] = DEFAULT_LABYRINTHS,
 ): string[] {
   const maxFile = opts.maxFileBytes ?? Infinity;
-  const candidates = tree.nodes.filter((n) => isProbablyText(n) && n.size <= maxFile && !isInLabyrinth(n.path, labyrinthNames));
+  const candidates = tree.nodes.filter(
+    (n) => isProbablyText(n) && n.size <= maxFile && !isInLabyrinth(n.path, labyrinthNames),
+  );
   candidates.sort((a, b) => {
     const la = langFromExt(a.ext) !== null ? 0 : 1;
     const lb = langFromExt(b.ext) !== null ? 0 : 1;

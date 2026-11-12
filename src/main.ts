@@ -11,7 +11,12 @@ import { showExplorer, type ExplorerApi } from "./ui/app";
 import { explorationKey } from "./ui/fog";
 import { ScanFlow } from "./ui/scanFlow";
 import { mountScanUi } from "./ui/scanUi";
-import { OLD_GENERATOR_NOTICE, OLD_SNAPSHOT_NOTICE, TRUNCATED_NOTICE, showNotice } from "./ui/share";
+import {
+  OLD_GENERATOR_NOTICE,
+  OLD_SNAPSHOT_NOTICE,
+  TRUNCATED_NOTICE,
+  showNotice,
+} from "./ui/share";
 import {
   SNAPSHOT_ELEMENT_ID,
   buildSnapshotData,
@@ -28,7 +33,10 @@ import { readFileList } from "./scanner/local";
 declare global {
   interface Window {
     /** Dev server only: loads a folder given as plain text files, like a dropped folder (used by the e2e test). */
-    __lceLoadFixture?: (files: { path: string; content: string }[], rootName: string) => Promise<void>;
+    __lceLoadFixture?: (
+      files: { path: string; content: string }[],
+      rootName: string,
+    ) => Promise<void>;
   }
 }
 
@@ -36,7 +44,11 @@ declare global {
 type Settings = Omit<LinkState, "src">;
 
 /** Fresh settings for a repo opened without a link. The clock only picks the default seed, which is then written to the link. */
-const freshSettings = (): Settings => ({ seed: defaultSeed(Date.now()), fog: false, gv: GENERATOR_VERSION });
+const freshSettings = (): Settings => ({
+  seed: defaultSeed(Date.now()),
+  fog: false,
+  gv: GENERATOR_VERSION,
+});
 
 /** The generator options a link's overrides stand for. */
 function genOptions(s: Settings): Partial<GenOptions> {
@@ -49,7 +61,9 @@ function genOptions(s: Settings): Partial<GenOptions> {
 /** The link state for what is on screen. GitHub sources use the resolved commit SHA, so the link reproduces this exact tree. */
 function linkStateOf(source: SourceRef, s: Settings): LinkState {
   const src: LinkState["src"] =
-    source.kind === "github" ? { kind: "gh", owner: source.owner, repo: source.repo, sha: source.sha } : { kind: "local" };
+    source.kind === "github"
+      ? { kind: "gh", owner: source.owner, repo: source.repo, sha: source.sha }
+      : { kind: "local" };
   const state: LinkState = { src, seed: s.seed, fog: s.fog, gv: GENERATOR_VERSION };
   if (s.rooms !== undefined) state.rooms = s.rooms;
   if (s.lab !== undefined) state.lab = s.lab;
@@ -95,7 +109,12 @@ if (app) {
   client.onScanUpdate((results) => scanFlow?.onUpdate(results));
 
   /** What is on screen now (needed to reseed without reloading anything). */
-  let loaded: { name: string; source: SourceRef; signals: FeaturesData; settings: Settings } | null = null;
+  let loaded: {
+    name: string;
+    source: SourceRef;
+    signals: FeaturesData;
+    settings: Settings;
+  } | null = null;
   let disposeExplorer: (() => void) | null = null;
   /** The content scan of the repo on screen, and the explorer's handle for feeding it new signals. */
   let scanFlow: ScanFlow | null = null;
@@ -107,7 +126,9 @@ if (app) {
   let snapshotMode = false;
 
   /** Builds the snapshot file for what is on screen and starts its download. */
-  async function exportSnapshot(includeText: boolean): Promise<{ filename: string; capped: boolean }> {
+  async function exportSnapshot(
+    includeText: boolean,
+  ): Promise<{ filename: string; capped: boolean }> {
     const l = loaded;
     if (!l) throw new Error("Nothing is loaded.");
     const source = await client.exportSnapshot(includeText, l.settings.lab);
@@ -126,35 +147,48 @@ if (app) {
   }
 
   /** Shows the explorer for `dungeon` and writes the matching link to the address bar. */
-  function show(dungeon: Awaited<ReturnType<WorkerClient["generate"]>>, l: NonNullable<typeof loaded>): void {
+  function show(
+    dungeon: Awaited<ReturnType<WorkerClient["generate"]>>,
+    l: NonNullable<typeof loaded>,
+  ): void {
     // Build the link first: if it ever threw, the old map would still be intact instead of a blank page.
     const link = snapshotMode ? null : encodeLink(linkStateOf(l.source, l.settings));
     disposeExplorer?.();
     // replaceState, never pushState: "Back" must leave the app, not step through every reroll.
     // (A snapshot file keeps its address bar as it is.)
     if (link !== null) history.replaceState(null, "", link);
-    disposeExplorer = showExplorer(root, client, dungeon, l.name, l.signals, {
-      seed: l.settings.seed,
-      shareUrl: () => (l.source.kind === "github" ? location.href : null), // a local folder cannot be put in a link
-      onSeed: (seed) => reseed(seed),
-      sourceKind: l.source.kind,
-      exportEnabled: import.meta.env.PROD, // the single-file bundle exists only in the built app
-      exportSnapshot,
-      isSnapshot: snapshotMode,
-    }, {
-      key: explorationKey(l.source, l.settings.seed), // progress is kept per repo (commit) and seed
-      enabled: l.settings.fog,
-      onToggle: (fog) => {
-        if (!loaded) return;
-        loaded = { ...loaded, settings: { ...loaded.settings, fog } };
-        if (!snapshotMode) history.replaceState(null, "", encodeLink(linkStateOf(loaded.source, loaded.settings)));
+    disposeExplorer = showExplorer(
+      root,
+      client,
+      dungeon,
+      l.name,
+      l.signals,
+      {
+        seed: l.settings.seed,
+        shareUrl: () => (l.source.kind === "github" ? location.href : null), // a local folder cannot be put in a link
+        onSeed: (seed) => reseed(seed),
+        sourceKind: l.source.kind,
+        exportEnabled: import.meta.env.PROD, // the single-file bundle exists only in the built app
+        exportSnapshot,
+        isSnapshot: snapshotMode,
       },
-    }, (api) => {
-      // (Re)mount the scan chip / banner in the new explorer; the running scan carries on.
-      explorerApi = api;
-      const flow = scanFlow;
-      if (flow) flow.attach(mountScanUi(api.toolbar, api.layer, flow.handlers), api.say);
-    });
+      {
+        key: explorationKey(l.source, l.settings.seed), // progress is kept per repo (commit) and seed
+        enabled: l.settings.fog,
+        onToggle: (fog) => {
+          if (!loaded) return;
+          loaded = { ...loaded, settings: { ...loaded.settings, fog } };
+          if (!snapshotMode)
+            history.replaceState(null, "", encodeLink(linkStateOf(loaded.source, loaded.settings)));
+        },
+      },
+      (api) => {
+        // (Re)mount the scan chip / banner in the new explorer; the running scan carries on.
+        explorerApi = api;
+        const flow = scanFlow;
+        if (flow) flow.attach(mountScanUi(api.toolbar, api.layer, flow.handlers), api.say);
+      },
+    );
   }
 
   async function run(source: LoadSource, settings: Settings, readSkipped = 0): Promise<void> {
@@ -169,7 +203,13 @@ if (app) {
       // Cancel is honoured between steps too, so it also works during "Building dungeon…".
       const { summary, dungeon, signals } = await loadDungeon(
         client,
-        { source, seed: settings.seed, options: genOptions(settings), labyrinthNames: settings.lab, now: Date.now() },
+        {
+          source,
+          seed: settings.seed,
+          options: genOptions(settings),
+          labyrinthNames: settings.lab,
+          now: Date.now(),
+        },
         () => cancelRequested,
       );
       const name = summary.source.kind === "github" ? summary.source.repo : summary.source.name;
@@ -238,9 +278,12 @@ if (app) {
       const summary = await client.loadSnapshot(snap);
       const settings: Settings = { seed: snap.seed, fog: snap.fog, gv: snap.generatorVersion };
       if (snap.options.maxRooms !== undefined) settings.rooms = snap.options.maxRooms;
-      if (snap.options.labyrinthNames !== undefined) settings.lab = [...snap.options.labyrinthNames];
+      if (snap.options.labyrinthNames !== undefined)
+        settings.lab = [...snap.options.labyrinthNames];
       const dungeon = await client.generate(settings.seed, genOptions(settings));
-      const signals = await client.features(Date.now(), settings.lab).catch(() => ({ features: {}, notes: [] }));
+      const signals = await client
+        .features(Date.now(), settings.lab)
+        .catch(() => ({ features: {}, notes: [] }));
       home.destroy();
       snapshotMode = true;
       loaded = { name: snap.rootName, source: summary.source, signals, settings };
@@ -268,7 +311,10 @@ if (app) {
     const { src } = plan.state;
     if (src.kind === "gh") {
       // `owner/repo@sha` is the shorthand parseGithubInput already understands; the worker pins the same commit.
-      void run({ kind: "github", input: `${src.owner}/${src.repo}@${src.sha}` }, withoutSrc(plan.state));
+      void run(
+        { kind: "github", input: `${src.owner}/${src.repo}@${src.sha}` },
+        withoutSrc(plan.state),
+      );
     }
   }
 
@@ -282,7 +328,11 @@ if (app) {
         return file;
       });
       const r = readFileList(list);
-      await run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }, pendingLocal ?? freshSettings(), r.skipped);
+      await run(
+        { kind: "local", entries: r.entries, files: r.files, rootName: r.rootName },
+        pendingLocal ?? freshSettings(),
+        r.skipped,
+      );
     };
   }
 }

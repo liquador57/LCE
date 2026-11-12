@@ -116,7 +116,14 @@ class RectIndex {
  * Where a child of size (w, h) goes when put on `side` of `parent`, `gap` empty
  * tiles away, slid `offset` tiles along that side (offset 0 = centred on the parent).
  */
-function besideRect(parent: Rect, w: number, h: number, side: Side, gap: number, offset: number): Rect {
+function besideRect(
+  parent: Rect,
+  w: number,
+  h: number,
+  side: Side,
+  gap: number,
+  offset: number,
+): Rect {
   const alongX = parent.x + ((parent.w - w) >> 1) + offset; // centred, then slid
   const alongY = parent.y + ((parent.h - h) >> 1) + offset;
   switch (side) {
@@ -206,7 +213,11 @@ const OPPOSITE: Record<Side, Side> = { N: "S", S: "N", E: "W", W: "E" };
  * `other`, but never a corner tile (corners are where two walls meet).
  * Also returns `out`: the tile just outside the door, where the corridor starts.
  */
-function doorOn(room: Rect, side: Side, other: Rect): { x: number; y: number; out: [number, number] } {
+function doorOn(
+  room: Rect,
+  side: Side,
+  other: Rect,
+): { x: number; y: number; out: [number, number] } {
   // Centre tile of the other room (rounded down when its side is even).
   const tx = clamp(room.x + 1, room.x + room.w - 2, other.x + ((other.w - 1) >> 1));
   const ty = clamp(room.y + 1, room.y + room.h - 2, other.y + ((other.h - 1) >> 1));
@@ -450,7 +461,9 @@ export function placeRooms(groups: RoomGroup[], seed: string): Placed {
     // the entrance has no `parent` key at all (rather than `parent: undefined`).
     const base = { id: g.id, folders: [...g.folders], kind: g.kind, rect: rects.get(g.id) as Rect };
     const rest = { doors: doors.get(g.id) ?? [], fileCount: g.fileCount, bytes: g.bytes };
-    return g.parentId === undefined ? { ...base, ...rest } : { ...base, parent: g.parentId, ...rest };
+    return g.parentId === undefined
+      ? { ...base, ...rest }
+      : { ...base, parent: g.parentId, ...rest };
   });
   rooms.sort((a, b) => comparePaths(a.id, b.id));
 

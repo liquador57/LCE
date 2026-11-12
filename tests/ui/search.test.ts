@@ -18,7 +18,9 @@ describe("fuzzyRank", () => {
   test('"gen" ranks generate.ts above engine.ts', () => {
     const ranked = fuzzyRank("gen", PATHS).map((r) => r.path);
     expect(ranked.indexOf("src/generator/generate.ts")).toBeGreaterThanOrEqual(0);
-    expect(ranked.indexOf("src/generator/generate.ts")).toBeLessThan(ranked.indexOf("src/agent/engine.ts"));
+    expect(ranked.indexOf("src/generator/generate.ts")).toBeLessThan(
+      ranked.indexOf("src/agent/engine.ts"),
+    );
   });
 
   test("non-subsequences are excluded; matching is case-insensitive", () => {

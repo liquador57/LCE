@@ -17,7 +17,8 @@ export type ScanStatus =
 export const offerText = (count: number, bytes: number): string =>
   `Scan up to ${count} files (~${formatSize(bytes)}) for TODOs? This downloads file contents from GitHub.`;
 
-export const runningText = (done: number, total: number): string => `Scanning ${done}/${total} files…`;
+export const runningText = (done: number, total: number): string =>
+  `Scanning ${done}/${total} files…`;
 
 export const doneText = (todos: number, skipped = 0): string =>
   `Scan complete — ${todos} ${todos === 1 ? "TODO" : "TODOs"} found` +
@@ -30,7 +31,11 @@ export type ScanUi = {
   destroy(): void;
 };
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
@@ -45,7 +50,11 @@ function button(className: string, text: string, onClick: () => void): HTMLButto
 }
 
 /** Adds the chip to the front of `toolbar` and the banner to `layer`; both stay hidden until a status needs them. */
-export function mountScanUi(toolbar: HTMLElement, layer: HTMLElement, handlers: ScanUiHandlers): ScanUi {
+export function mountScanUi(
+  toolbar: HTMLElement,
+  layer: HTMLElement,
+  handlers: ScanUiHandlers,
+): ScanUi {
   const chip = el("div", "scan-chip");
   chip.hidden = true;
   const chipText = el("span", "scan-chip-text");
@@ -57,17 +66,24 @@ export function mountScanUi(toolbar: HTMLElement, layer: HTMLElement, handlers: 
   banner.setAttribute("aria-label", "Scan for TODOs");
   banner.hidden = true;
   const bannerText = el("span", "scan-banner-text");
-  banner.append(bannerText, button("scan-yes", "Scan", handlers.onScan), button("scan-no", "Not now", handlers.onDismiss));
+  banner.append(
+    bannerText,
+    button("scan-yes", "Scan", handlers.onScan),
+    button("scan-no", "Not now", handlers.onDismiss),
+  );
   layer.append(banner);
 
   return {
     render(status) {
       banner.hidden = status.kind !== "offer";
-      chip.hidden = status.kind !== "running" && status.kind !== "done" && status.kind !== "stopped";
+      chip.hidden =
+        status.kind !== "running" && status.kind !== "done" && status.kind !== "stopped";
       cancel.hidden = status.kind !== "running";
       if (status.kind === "offer") bannerText.textContent = offerText(status.count, status.bytes);
-      else if (status.kind === "running") chipText.textContent = runningText(status.done, status.total);
-      else if (status.kind === "done") chipText.textContent = doneText(status.todos, status.skipped);
+      else if (status.kind === "running")
+        chipText.textContent = runningText(status.done, status.total);
+      else if (status.kind === "done")
+        chipText.textContent = doneText(status.todos, status.skipped);
       else if (status.kind === "stopped") chipText.textContent = status.message;
     },
     destroy() {

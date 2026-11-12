@@ -8,7 +8,12 @@ import { ownGet } from "../core/records";
 import type { Dungeon } from "../core/types";
 import type { FileChamber, RoomInterior } from "../generator/interior";
 import type { Feature } from "../signals/signals";
-import { rasterizeChamber, rasterizeDungeon, rasterizeInterior, type TileGrid } from "../render/raster";
+import {
+  rasterizeChamber,
+  rasterizeDungeon,
+  rasterizeInterior,
+  type TileGrid,
+} from "../render/raster";
 import type { Entity, Label } from "../render/renderer";
 import type { CellInfo, RoomInfo, SceneLookup, Vec } from "./explorer";
 
@@ -59,7 +64,8 @@ function badgeRank(f: Feature): number {
 /** The single most important feature of a list (or null when none can be shown as a badge). */
 export function strongestFeature(fs: readonly Feature[]): Feature | null {
   let best: Feature | null = null;
-  for (const f of fs) if (f.kind !== "labyrinth" && (best === null || badgeRank(f) < badgeRank(best))) best = f;
+  for (const f of fs)
+    if (f.kind !== "labyrinth" && (best === null || badgeRank(f) < badgeRank(best))) best = f;
   return best;
 }
 
@@ -97,7 +103,11 @@ export function overviewBadges(dungeon: Dungeon, features: Record<string, Featur
  * Level 1. Labels sit above each room; labyrinths get a maze glyph. A room that holds files with
  * signals shows one badge (the strongest signal among its files) on its top-left floor cell.
  */
-export function buildOverviewView(dungeon: Dungeon, repoName: string, features: Record<string, Feature[]> = {}): SceneView {
+export function buildOverviewView(
+  dungeon: Dungeon,
+  repoName: string,
+  features: Record<string, Feature[]> = {},
+): SceneView {
   const grid = rasterizeDungeon(dungeon);
   const labels: Label[] = [];
   const entities: Entity[] = [];
@@ -105,7 +115,11 @@ export function buildOverviewView(dungeon: Dungeon, repoName: string, features: 
     const { x, y, w, h } = room.rect;
     const folder = room.folders[0] ?? room.id;
     const text =
-      room.kind === "entrance" ? repoName : room.kind === "labyrinth" ? `${basename(folder)} (labyrinth)` : basename(folder);
+      room.kind === "entrance"
+        ? repoName
+        : room.kind === "labyrinth"
+          ? `${basename(folder)} (labyrinth)`
+          : basename(folder);
     labels.push({ x: x + Math.floor(w / 2) + 0.5, y, text }); // centered above the room's top wall
     const center = { x: x + Math.floor(w / 2), y: y + Math.floor(h / 2) };
     if (room.kind === "labyrinth") entities.push({ kind: "labyrinth", x: center.x, y: center.y });
@@ -128,11 +142,16 @@ export function buildOverviewView(dungeon: Dungeon, repoName: string, features: 
 }
 
 /** Level 2: a room's hall with its chambers. Each chamber shows up to two signal glyphs on its floor. */
-export function buildInteriorView(interior: RoomInterior, features: Record<string, Feature[]> = {}): SceneView {
+export function buildInteriorView(
+  interior: RoomInterior,
+  features: Record<string, Feature[]> = {},
+): SceneView {
   const grid = rasterizeInterior(interior);
   const cells = new Map<string, CellInfo>();
-  for (const c of interior.chambers) cells.set(key(c.door.x, c.door.y), { kind: "chamberDoor", path: c.path });
-  for (const e of interior.exits) cells.set(key(e.x, e.y), { kind: "exit", roomId: e.roomId, up: e.up });
+  for (const c of interior.chambers)
+    cells.set(key(c.door.x, c.door.y), { kind: "chamberDoor", path: c.path });
+  for (const e of interior.exits)
+    cells.set(key(e.x, e.y), { kind: "exit", roomId: e.roomId, up: e.up });
 
   const labels: Label[] = interior.chambers.map((c) => ({
     x: c.rect.x + c.rect.w / 2,
@@ -154,7 +173,11 @@ export function buildInteriorView(interior: RoomInterior, features: Record<strin
     labels.push(
       e.up
         ? { x: e.x + 2.5, y: e.y, text: "↑ up" }
-        : { x: e.x - 0.5 - labelWidthTiles(basename(e.roomId)) / 2, y: e.y, text: basename(e.roomId) },
+        : {
+            x: e.x - 0.5 - labelWidthTiles(basename(e.roomId)) / 2,
+            y: e.y,
+            text: basename(e.roomId),
+          },
     );
   }
 
@@ -177,7 +200,10 @@ export function buildInteriorView(interior: RoomInterior, features: Record<strin
  * Level 3: one file's chamber. Traps come from the chamber itself; the file's strongest other
  * signal (boss, monster, glow, cobweb) is drawn in a free floor corner, top-right first.
  */
-export function buildChamberView(chamber: FileChamber, features: readonly Feature[] = []): SceneView {
+export function buildChamberView(
+  chamber: FileChamber,
+  features: readonly Feature[] = [],
+): SceneView {
   const grid = rasterizeChamber(chamber);
   const cells = new Map<string, CellInfo>();
   cells.set(key(chamber.door.x, chamber.door.y), { kind: "chamberExit" });
@@ -194,7 +220,12 @@ export function buildChamberView(chamber: FileChamber, features: readonly Featur
   const signal = strongestFeature(features.filter((f) => f.kind !== "trap"));
   if (signal) {
     const last = chamber.size.w - 2; // floor cells run 1..size-2
-    const corners = [[last, 1], [1, 1], [last, last], [1, last]] as const;
+    const corners = [
+      [last, 1],
+      [1, 1],
+      [last, last],
+      [1, last],
+    ] as const;
     const corner = corners.find(([x, y]) => !cells.has(key(x, y)));
     if (corner) entities.push(featureEntity(signal, corner[0], corner[1]));
   }

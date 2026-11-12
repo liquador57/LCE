@@ -22,7 +22,11 @@ export type LoadRequest = {
  * itself has to notice the click and stop (it throws a "cancelled" WorkerError, which the home screen
  * treats as "back to idle" rather than as an error).
  */
-export async function loadDungeon(client: LoadClient, req: LoadRequest, isCancelled: () => boolean) {
+export async function loadDungeon(
+  client: LoadClient,
+  req: LoadRequest,
+  isCancelled: () => boolean,
+) {
   const stopIfCancelled = (): void => {
     if (isCancelled()) throw new WorkerError("cancelled", "Cancelled");
   };
@@ -31,7 +35,9 @@ export async function loadDungeon(client: LoadClient, req: LoadRequest, isCancel
   const dungeon = await client.generate(req.seed, req.options);
   stopIfCancelled();
   // Signals are decoration: if they fail, the map still opens without them.
-  const signals = await client.features(req.now, req.labyrinthNames).catch(() => ({ features: {}, notes: [] }));
+  const signals = await client
+    .features(req.now, req.labyrinthNames)
+    .catch(() => ({ features: {}, notes: [] }));
   stopIfCancelled();
   return { summary, dungeon, signals };
 }

@@ -211,12 +211,20 @@ describe("generate", () => {
     const before = rel(base);
 
     const ratios = candidates.map((a) => {
-      const entries: RawEntry[] = tree.nodes.map((n) => ({ path: n.path, kind: n.type, size: n.size }));
+      const entries: RawEntry[] = tree.nodes.map((n) => ({
+        path: n.path,
+        kind: n.type,
+        size: n.size,
+      }));
       entries.push({ path: `${a.id}/zz-added.ts`, kind: "file", size: 123 });
       const after = rel(generate(normalize(entries, tree.source), "stable"));
       // A and its ancestors may legitimately change; everything else should mostly stay.
       const exempt = new Set<string>();
-      for (let cur: Room | undefined = a; cur; cur = cur.parent ? byId.get(cur.parent) : undefined) {
+      for (
+        let cur: Room | undefined = a;
+        cur;
+        cur = cur.parent ? byId.get(cur.parent) : undefined
+      ) {
         exempt.add(cur.id);
       }
       const others = base.rooms.filter((r) => !exempt.has(r.id));

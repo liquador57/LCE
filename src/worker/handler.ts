@@ -131,7 +131,12 @@ function setSource(state: WorkerState, tree: FileTree, localFiles: LocalFiles | 
   state.offline = false;
   state.embedded = new Map();
   const folderCount = tree.nodes.filter((n) => n.type === "dir").length;
-  return { fileCount: state.nodes.size, folderCount, truncated: tree.truncated, source: tree.source };
+  return {
+    fileCount: state.nodes.size,
+    folderCount,
+    truncated: tree.truncated,
+    source: tree.source,
+  };
 }
 
 /** Indexes a folder tree by path. Iterative: folders can nest thousands deep. */
@@ -192,7 +197,9 @@ async function readText(
   if (state.offline) {
     // A snapshot has only what was embedded; there is nowhere else to read from.
     const embedded = state.embedded.get(path);
-    return embedded === undefined ? { text: "", binary: false, unavailable: true } : { text: embedded, binary: false };
+    return embedded === undefined
+      ? { text: "", binary: false, unavailable: true }
+      : { text: embedded, binary: false };
   }
 
   const cached = cacheGet(state, path);
@@ -219,7 +226,10 @@ type ScanReq = Extract<Req, { type: "scan" | "scanPlan" }>;
 
 /** The files a scan (or its plan) covers. Local folders: all text files up to 2 MB. GitHub: the bounded subset. */
 function scanTargets(tree: FileTree, req: ScanReq): string[] {
-  const opts: { maxFiles: number; maxBytes: number; maxFileBytes?: number } = { maxFiles: req.maxFiles, maxBytes: req.maxBytes };
+  const opts: { maxFiles: number; maxBytes: number; maxFileBytes?: number } = {
+    maxFiles: req.maxFiles,
+    maxBytes: req.maxBytes,
+  };
   if (tree.source.kind === "local") opts.maxFileBytes = LOCAL_MAX_FILE_BYTES;
   return selectScanTargets(tree, opts, req.labyrinthNames);
 }
@@ -332,7 +342,10 @@ async function runScan(req: Extract<Req, { type: "scan" }>, ctx: Ctx): Promise<S
 
   if (stopped()) throw new HandlerError("cancelled", "Cancelled");
   if (limited) {
-    throw new HandlerError("rate_limited", `GitHub content limit reached — scanned ${summary.scanned} of ${total} files.`);
+    throw new HandlerError(
+      "rate_limited",
+      `GitHub content limit reached — scanned ${summary.scanned} of ${total} files.`,
+    );
   }
   return summary;
 }
@@ -347,7 +360,10 @@ async function readLocalText(file: File): Promise<string | null> {
  * Gathers what a snapshot needs. File contents only on request: local folders read their text files
  * (<= 2 MB, not inside labyrinths, <= maxBytes in total); GitHub repos hand over what is already cached.
  */
-async function exportSnapshot(req: Extract<Req, { type: "exportSnapshot" }>, state: WorkerState): Promise<SnapshotSourceData> {
+async function exportSnapshot(
+  req: Extract<Req, { type: "exportSnapshot" }>,
+  state: WorkerState,
+): Promise<SnapshotSourceData> {
   const tree = state.tree;
   if (!tree) throw new HandlerError("no_source", "Load a repository or folder first.");
   const base = { tree, scan: { ...state.scan } };
@@ -361,7 +377,8 @@ async function exportSnapshot(req: Extract<Req, { type: "exportSnapshot" }>, sta
     const limit = req.maxBytes ?? SNAPSHOT_TEXT_CAP_BYTES;
     let total = 0;
     for (const node of tree.nodes) {
-      if (node.type !== "file" || BINARY_EXTS.has(node.ext) || node.size > LOCAL_MAX_FILE_BYTES) continue;
+      if (node.type !== "file" || BINARY_EXTS.has(node.ext) || node.size > LOCAL_MAX_FILE_BYTES)
+        continue;
       if (isInLabyrinth(node.path, req.labyrinthNames)) continue; // sealed rooms are never opened, so their text is never shown
       const file = state.localFiles?.get(node.path);
       if (!file) continue;
@@ -417,7 +434,8 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
 
     case "fileChamber": {
       // Labyrinth contents are sealed: even when small `rooms=` merged a labyrinth into an ordinary room.
-      if (isInLabyrinth(req.path, state.labyrinthNames)) throw new HandlerError("not_found", `Sealed: ${req.path}`);
+      if (isInLabyrinth(req.path, state.labyrinthNames))
+        throw new HandlerError("not_found", `Sealed: ${req.path}`);
       const { text, binary, unavailable } = await readText(req.id, req.path, ctx);
       const seed = state.dungeon?.seed ?? "";
       if (unavailable) {
@@ -442,13 +460,20 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
       }
       const scan: FileScan = scanText(text);
       const ext = state.nodes.get(req.path)?.ext ?? "";
-      const chamber = generateFileChamber(req.path, scan.lines, extractSymbols(text, langFromExt(ext), ext), scan.todos, seed);
+      const chamber = generateFileChamber(
+        req.path,
+        scan.lines,
+        extractSymbols(text, langFromExt(ext), ext),
+        scan.todos,
+        seed,
+      );
       const data: FileChamberData = { chamber, text, scan };
       return data;
     }
 
     case "paths": {
-      if (!state.tree || !state.dungeon) throw new HandlerError("no_source", "Generate a dungeon first.");
+      if (!state.tree || !state.dungeon)
+        throw new HandlerError("no_source", "Generate a dungeon first.");
       // A labyrinth is sealed: its folder is searchable, what is inside it is not. This goes by the folder
       // names the dungeon was generated with, not by room kind: capRooms can merge a labyrinth into another
       // room (small `rooms=`), and its contents must stay hidden then too.

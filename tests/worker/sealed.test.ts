@@ -18,7 +18,10 @@ let nextId = 1;
 async function ask<T>(ctx: Ctx, posted: Res[], req: Body): Promise<T> {
   const before = posted.length;
   await handle({ id: nextId++, ...req } as Req, ctx);
-  const final = posted.slice(before).filter((r) => r.type === "ok" || r.type === "error").at(-1);
+  const final = posted
+    .slice(before)
+    .filter((r) => r.type === "ok" || r.type === "error")
+    .at(-1);
   if (!final || final.type !== "ok") throw new Error(JSON.stringify(final));
   return final.data as T;
 }
@@ -33,9 +36,16 @@ async function load(ctx: Ctx, posted: Res[], contents: Record<string, string>): 
   }
   const entries = [
     ...[...dirs].map((path) => ({ path, kind: "dir" as const, size: 0 })),
-    ...paths.map((path) => ({ path, kind: "file" as const, size: (contents[path] as string).length })),
+    ...paths.map((path) => ({
+      path,
+      kind: "file" as const,
+      size: (contents[path] as string).length,
+    })),
   ];
-  const files: [string, File][] = paths.map((p) => [p, new File([contents[p] as string], p.split("/").pop() as string)]);
+  const files: [string, File][] = paths.map((p) => [
+    p,
+    new File([contents[p] as string], p.split("/").pop() as string),
+  ]);
   await ask(ctx, posted, { type: "loadLocal", entries, files, rootName: "r" });
 }
 
@@ -78,14 +88,20 @@ describe("sealed labyrinths (search and file access)", () => {
     await load(ctx, posted, REPO);
     await ask(ctx, posted, { type: "generate", seed: "s", options: { labyrinthNames: ["src"] } });
     const { files } = await ask<PathsData>(ctx, posted, { type: "paths" });
-    expect(files).toEqual(["node_modules/lib/deep/x.js", "node_modules/lib/index.js", "web/dist/bundle.js"]);
+    expect(files).toEqual([
+      "node_modules/lib/deep/x.js",
+      "node_modules/lib/index.js",
+      "web/dist/bundle.js",
+    ]);
   });
 
   test("a file inside a sealed folder cannot be opened, even when its room was merged", async () => {
     const { ctx, posted } = makeCtx();
     await load(ctx, posted, REPO);
     await ask(ctx, posted, { type: "generate", seed: "s", options: { maxRooms: 1 } });
-    await expect(ask(ctx, posted, { type: "fileChamber", path: "node_modules/lib/index.js" })).rejects.toThrow(/Sealed/);
+    await expect(
+      ask(ctx, posted, { type: "fileChamber", path: "node_modules/lib/index.js" }),
+    ).rejects.toThrow(/Sealed/);
     await expect(ask(ctx, posted, { type: "fileChamber", path: "src/a.ts" })).resolves.toBeTruthy();
   });
 });
@@ -94,7 +110,12 @@ describe("files named like Object.prototype members (worker round trip)", () => 
   test("scan, features and file chambers work for constructor, toString and __proto__", async () => {
     const { ctx, posted } = makeCtx();
     const todo = "// TODO: fix\nconst x = 1;\n";
-    await load(ctx, posted, { constructor: todo, toString: todo, ["__proto__"]: todo, "src/a.ts": "const a = 1;\n" });
+    await load(ctx, posted, {
+      constructor: todo,
+      toString: todo,
+      ["__proto__"]: todo,
+      "src/a.ts": "const a = 1;\n",
+    });
     await ask(ctx, posted, { type: "generate", seed: "s" });
     await ask(ctx, posted, { type: "scan", maxFiles: Infinity, maxBytes: Infinity });
     const { features } = await ask<FeaturesData>(ctx, posted, { type: "features", now: 0 });

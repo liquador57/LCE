@@ -36,7 +36,11 @@ function align(query: string, path: string): Alignment | null {
     let s = BASE;
     const prev = path.charAt(j - 1);
     const here = path.charAt(j);
-    if (j === 0 || SEPARATORS.includes(prev) || (prev >= "a" && prev <= "z" && here >= "A" && here <= "Z"))
+    if (
+      j === 0 ||
+      SEPARATORS.includes(prev) ||
+      (prev >= "a" && prev <= "z" && here >= "A" && here <= "Z")
+    )
       s += BOUNDARY;
     if (j >= baseStart) s += IN_BASENAME;
     if (j === baseStart) s += BASENAME_START;

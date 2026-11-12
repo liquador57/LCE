@@ -22,7 +22,10 @@ export const DEFAULT_LABYRINTHS: readonly string[] = [
  * True when any FOLDER segment of `path` (not the file name itself) exactly equals
  * one of `names`. Case-sensitive.
  */
-export function isInLabyrinth(path: string, names: readonly string[] = DEFAULT_LABYRINTHS): boolean {
+export function isInLabyrinth(
+  path: string,
+  names: readonly string[] = DEFAULT_LABYRINTHS,
+): boolean {
   const segments = path.split("/");
   segments.pop(); // drop the file name
   return segments.some((s) => names.includes(s));

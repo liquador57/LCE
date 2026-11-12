@@ -48,7 +48,9 @@ describe("WorkerClient robustness", () => {
     const client = new WorkerClient(w);
     const p = client.paths();
     w.onerror?.(new Event("error") as ErrorEvent);
-    expect((await failed(p)).message).toBe("Something went wrong loading the explorer. Reload the page.");
+    expect((await failed(p)).message).toBe(
+      "Something went wrong loading the explorer. Reload the page.",
+    );
   });
 
   test("a request made after the worker died is rejected at once", async () => {
@@ -77,7 +79,9 @@ describe("WorkerClient robustness", () => {
     const w = fakeWorker();
     const client = new WorkerClient(w);
     const p = client.paths();
-    w.onmessage?.({ data: { id: 1, type: "ok", data: { files: ["a"], dirs: [] } } } as MessageEvent);
+    w.onmessage?.({
+      data: { id: 1, type: "ok", data: { files: ["a"], dirs: [] } },
+    } as MessageEvent);
     await expect(p).resolves.toEqual({ files: ["a"], dirs: [] });
   });
 });

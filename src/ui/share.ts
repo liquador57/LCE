@@ -5,17 +5,22 @@
 import { defaultSeed, isWellFormedSeed } from "../link/link";
 
 /** Shown when a link's `gv` differs from this build's generator version (spec section 5.1). */
-export const OLD_GENERATOR_NOTICE = "This link was made with an older generator; the map may differ.";
+export const OLD_GENERATOR_NOTICE =
+  "This link was made with an older generator; the map may differ.";
 /** Shown instead of a link when the source is a local folder. */
 export const LOCAL_SHARE_TEXT =
   "Local folders can't be shared by link — the folder never leaves your browser. Use Export snapshot instead.";
 /** Shown when a snapshot was made with another generator version. */
-export const OLD_SNAPSHOT_NOTICE = "This snapshot was made with an older generator; the map may differ.";
+export const OLD_SNAPSHOT_NOTICE =
+  "This snapshot was made with an older generator; the map may differ.";
 export const LINK_COPIED = "Link copied";
 /** The export dialog's checkbox label (spec section 8: opting in is explicit, because the file then holds the code). */
-export const EXPORT_TEXT_LABEL = "Include file contents (larger file; anyone you send it to can read the code)";
-export const EXPORT_GITHUB_NOTE = "Only files you have already opened in this session can be included.";
-export const EXPORT_CAPPED_NOTE = "The 50 MB limit was reached, so the contents of some files were left out.";
+export const EXPORT_TEXT_LABEL =
+  "Include file contents (larger file; anyone you send it to can read the code)";
+export const EXPORT_GITHUB_NOTE =
+  "Only files you have already opened in this session can be included.";
+export const EXPORT_CAPPED_NOTE =
+  "The 50 MB limit was reached, so the contents of some files were left out.";
 /** Shown next to the seed box when a typed seed cannot be used. */
 export const BAD_SEED_TEXT = "That seed has characters that can't be saved in a link.";
 /** Tooltip of the disabled export button in the dev server (the single-file bundle exists only in the built app). */
@@ -44,7 +49,11 @@ export type LinkTools = {
   isSnapshot?: boolean;
 };
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
@@ -77,7 +86,8 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
     e.preventDefault();
     const seed = input.value.trim();
     seedError.hidden = true;
-    if (seed === "") input.value = tools.seed; // an empty seed is not allowed: put the old one back
+    if (seed === "")
+      input.value = tools.seed; // an empty seed is not allowed: put the old one back
     else if (!isWellFormedSeed(seed)) {
       // A lone surrogate cannot go in a link (encodeURIComponent throws): refuse it here, visibly.
       input.value = tools.seed;
@@ -156,7 +166,10 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
         },
       );
     });
-    const nodes: Node[] = [el("p", "share-message", "Export a snapshot: one .html file that opens offline."), label];
+    const nodes: Node[] = [
+      el("p", "share-message", "Export a snapshot: one .html file that opens offline."),
+      label,
+    ];
     if (tools.sourceKind === "github") nodes.push(el("p", "share-message", EXPORT_GITHUB_NOTE));
     nodes.push(status, exportBtn, button("tool-btn", "Close", hide));
     popover.replaceChildren(...nodes);
@@ -223,6 +236,9 @@ export function showNotice(host: HTMLElement, text: string): void {
   }
   const note = el("div", "link-notice");
   note.setAttribute("role", "status");
-  note.append(el("span", undefined, text), button("tool-btn", "Dismiss", () => note.remove()));
+  note.append(
+    el("span", undefined, text),
+    button("tool-btn", "Dismiss", () => note.remove()),
+  );
   box.append(note);
 }

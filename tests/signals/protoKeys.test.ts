@@ -12,7 +12,10 @@ const file = (path: string, size: number): FileNode => ({ path, type: "file", si
 const tree = (): FileTree => ({
   source: { kind: "local", name: "t" },
   truncated: false,
-  nodes: [...NAMES.map((n, i) => file(n, 1000 + i)), file("src/a.ts", 5)].map((n) => ({ ...n, ext: n.path.endsWith(".ts") ? "ts" : "" })),
+  nodes: [...NAMES.map((n, i) => file(n, 1000 + i)), file("src/a.ts", 5)].map((n) => ({
+    ...n,
+    ext: n.path.endsWith(".ts") ? "ts" : "",
+  })),
 });
 
 describe("path-keyed records with prototype-looking names", () => {
@@ -39,7 +42,9 @@ describe("path-keyed records with prototype-looking names", () => {
   });
 
   test("scan results for a plain-object scan (e.g. from a snapshot) also work", () => {
-    const scan = JSON.parse('{"__proto__": {"lines": 1, "todos": [{"line": 1, "tag": "TODO"}]}}') as ScanResults;
+    const scan = JSON.parse(
+      '{"__proto__": {"lines": 1, "todos": [{"line": 1, "tag": "TODO"}]}}',
+    ) as ScanResults;
     const f = computeFeatures(tree(), scan, 0);
     expect(ownGet(f, "__proto__")?.some((x) => x.kind === "trap")).toBe(true);
     expect(ownGet(f, "constructor")?.some((x) => x.kind === "trap") ?? false).toBe(false);
@@ -47,7 +52,14 @@ describe("path-keyed records with prototype-looking names", () => {
 
   test("a view built from a cloned (plain-object) feature map does not choke on those names", () => {
     const room: Room = {
-      id: "r", folders: [""], kind: "room", rect: { x: 0, y: 0, w: 9, h: 9 }, parent: "/", doors: [], fileCount: 6, bytes: 0,
+      id: "r",
+      folders: [""],
+      kind: "room",
+      rect: { x: 0, y: 0, w: 9, h: 9 },
+      parent: "/",
+      doors: [],
+      fileCount: 6,
+      bytes: 0,
     };
     const files = tree().nodes.filter((n) => n.type === "file");
     const interior = generateRoomInterior(room, files, [], "s");

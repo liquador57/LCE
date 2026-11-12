@@ -64,7 +64,12 @@ function tileColors(): Map<Tile, [number, number, number]> {
  * (nearest-neighbour), so the cost is size*size no matter how big the level is.
  * Cells with `fog[i] === 0` are left transparent (the fog task fills the mask in later).
  */
-export function minimapPixels(grid: TileGrid, layout: MinimapLayout, size: number, fog?: Uint8Array | null): Uint8ClampedArray<ArrayBuffer> {
+export function minimapPixels(
+  grid: TileGrid,
+  layout: MinimapLayout,
+  size: number,
+  fog?: Uint8Array | null,
+): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(new ArrayBuffer(size * size * 4)); // own ArrayBuffer: ImageData rejects shared ones
   const colors = tileColors();
   for (let py = 0; py < size; py++) {

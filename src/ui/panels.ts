@@ -56,7 +56,11 @@ export interface Panels {
   destroy(): void;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
@@ -210,20 +214,30 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
       let target: HTMLElement | null = null;
       slice.lines.forEach((content, i) => {
         const row = el("div", "code-line");
-        row.append(el("span", "ln", String(i + 1)), el("span", "lt", content === "" ? " " : content));
+        row.append(
+          el("span", "ln", String(i + 1)),
+          el("span", "lt", content === "" ? " " : content),
+        );
         if (line === i + 1) {
           row.classList.add("hl");
           target = row;
         }
         frag.append(row);
       });
-      if (slice.truncated) frag.append(el("p", "panel-hint", `Showing first ${CODE_LINE_LIMIT} of ${slice.total} lines`));
+      if (slice.truncated)
+        frag.append(
+          el("p", "panel-hint", `Showing first ${CODE_LINE_LIMIT} of ${slice.total} lines`),
+        );
       if (slice.lines.length === 0) frag.append(el("p", "panel-hint", "This file is empty."));
       codeBody.replaceChildren(frag);
       codeBody.scrollTop = 0;
       // Only scroll the code box itself (not the page): the row's offset inside it.
       const row = target as HTMLElement | null;
-      if (row) codeBody.scrollTop = Math.max(0, row.offsetTop - codeBody.clientHeight / 2 + row.offsetHeight / 2);
+      if (row)
+        codeBody.scrollTop = Math.max(
+          0,
+          row.offsetTop - codeBody.clientHeight / 2 + row.offsetHeight / 2,
+        );
       if (line !== undefined && narrow) layer.classList.remove("panel-closed"); // a bottom sheet must show what was asked for
     },
 
@@ -236,7 +250,9 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
     clearCode() {
       codeTitle.textContent = "Code";
       codeNote.hidden = true;
-      codeBody.replaceChildren(el("p", "panel-hint", "Enter a file and step on its lectern to read its code."));
+      codeBody.replaceChildren(
+        el("p", "panel-hint", "Enter a file and step on its lectern to read its code."),
+      );
     },
 
     setBreadcrumb(segments) {

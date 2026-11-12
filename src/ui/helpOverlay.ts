@@ -12,7 +12,8 @@ export type HelpOverlay = {
 const FOCUSABLE = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
 
 export function openHelp(host: HTMLElement, onClose: () => void): HelpOverlay {
-  const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const previousFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
   const backdrop = document.createElement("div");
   backdrop.className = "help-backdrop";

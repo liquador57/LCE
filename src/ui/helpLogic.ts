@@ -8,7 +8,10 @@ export type HelpRow = {
 };
 
 export const HELP_ROWS: readonly HelpRow[] = [
-  { keys: ["w", "a", "s", "d", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"], does: "Walk (hold to keep walking)" },
+  {
+    keys: ["w", "a", "s", "d", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"],
+    does: "Walk (hold to keep walking)",
+  },
   { keys: ["Enter", "e"], does: "Go through a door, open a file, read code" },
   { keys: ["Escape", "Backspace"], does: "Go back up one level" },
   { keys: ["/"], does: "Search files and folders" },

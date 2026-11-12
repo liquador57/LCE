@@ -44,7 +44,11 @@ describe("capRooms", () => {
   });
 
   it("caps a 100k-file synthetic tree at 400 rooms, losing no folder or file", () => {
-    const root = buildFolderTree(makeSyntheticTree(100_000, "cap"), DEFAULT_LABYRINTHS, "synthetic");
+    const root = buildFolderTree(
+      makeSyntheticTree(100_000, "cap"),
+      DEFAULT_LABYRINTHS,
+      "synthetic",
+    );
     const paths = allFolderPaths(root);
     expect(paths.length).toBeGreaterThan(400);
     const groups = capRooms(root, 400);

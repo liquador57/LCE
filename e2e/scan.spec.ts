@@ -1,13 +1,18 @@
 import { expect, test } from "@playwright/test";
 import { readFixture } from "./fixture";
 
-test("a local folder is scanned automatically: the chip completes and traps show up live", async ({ page }) => {
+test("a local folder is scanned automatically: the chip completes and traps show up live", async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto("/");
   await page.waitForFunction(() => typeof window.__lceLoadFixture === "function");
-  await page.evaluate(([f, name]) => window.__lceLoadFixture?.(f as never, name as string), [readFixture(), "sample-repo"] as const);
+  await page.evaluate(([f, name]) => window.__lceLoadFixture?.(f as never, name as string), [
+    readFixture(),
+    "sample-repo",
+  ] as const);
   await expect(page.locator("canvas.map-canvas")).toBeVisible();
 
   // The scan starts by itself and ends with a count (src/util/strings.ts alone has a TODO and a FIXME).

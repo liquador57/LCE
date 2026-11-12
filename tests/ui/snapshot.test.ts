@@ -25,7 +25,12 @@ const parsed = (json: string): Snapshot => {
 
 describe("snapshot data", () => {
   test("round-trips tree, seed, options, fog and scan", () => {
-    const json = buildSnapshotData({ ...base, options: { maxRooms: 20, labyrinthNames: ["dist"] }, fog: true, texts: null });
+    const json = buildSnapshotData({
+      ...base,
+      options: { maxRooms: 20, labyrinthNames: ["dist"] },
+      fog: true,
+      texts: null,
+    });
     const s = parsed(json);
     expect(s.tree).toEqual(tree);
     expect(s.seed).toBe("ember-7");
@@ -36,7 +41,10 @@ describe("snapshot data", () => {
   });
 
   test("a GitHub source keeps owner, repo and sha", () => {
-    const gh = { ...tree, source: { kind: "github" as const, owner: "o", repo: "r", sha: "a".repeat(40) } };
+    const gh = {
+      ...tree,
+      source: { kind: "github" as const, owner: "o", repo: "r", sha: "a".repeat(40) },
+    };
     const s = parsed(buildSnapshotData({ ...base, tree: gh, texts: null }));
     expect(s.tree.source).toEqual(gh.source);
     expect(s.rootName).toBe("r");
@@ -45,19 +53,26 @@ describe("snapshot data", () => {
   test("regenerates an identical dungeon after the round trip", () => {
     const opts = { maxRooms: 30 };
     const s = parsed(buildSnapshotData({ ...base, options: opts, texts: null }));
-    expect(JSON.stringify(generate(s.tree, s.seed, s.options))).toBe(JSON.stringify(generate(tree, "ember-7", opts)));
+    expect(JSON.stringify(generate(s.tree, s.seed, s.options))).toBe(
+      JSON.stringify(generate(tree, "ember-7", opts)),
+    );
   });
 
   test("has no texts key unless the user opted in", () => {
     const json = buildSnapshotData({ ...base, texts: null });
     expect(JSON.parse(json)).not.toHaveProperty("texts");
     expect(parsed(json).texts).toBeNull();
-    const withText = parsed(buildSnapshotData({ ...base, texts: { "README.md": "# hi\nTODO x\n" } }));
+    const withText = parsed(
+      buildSnapshotData({ ...base, texts: { "README.md": "# hi\nTODO x\n" } }),
+    );
     expect(withText.texts).toEqual({ "README.md": "# hi\nTODO x\n" });
   });
 
   test("is safe inside a <script> element", () => {
-    const json = buildSnapshotData({ ...base, texts: { "a.html": "</script><!-- x \u2028 \u2029 </SCRIPT>" } });
+    const json = buildSnapshotData({
+      ...base,
+      texts: { "a.html": "</script><!-- x \u2028 \u2029 </SCRIPT>" },
+    });
     expect(json).not.toContain("<");
     expect(json).not.toContain("\u2028");
     expect(json).not.toContain("\u2029");
@@ -67,13 +82,43 @@ describe("snapshot data", () => {
   test.each([
     ["not json", "{nope"],
     ["wrong format", JSON.stringify({ format: "other", version: 1 })],
-    ["wrong version", JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), version: 2 })],
+    [
+      "wrong version",
+      JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), version: 2 }),
+    ],
     ["null", "null"],
-    ["bad node", JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), nodes: [{ path: 1 }] })],
-    ["bad source", JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), source: { kind: "ftp" } })],
-    ["bad scan", JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), scan: { "a.ts": { lines: "x" } } })],
-    ["bad texts", JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), texts: { "a.ts": 5 } })],
-    ["bad seed", JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), seed: "" })],
+    [
+      "bad node",
+      JSON.stringify({
+        ...JSON.parse(buildSnapshotData({ ...base, texts: null })),
+        nodes: [{ path: 1 }],
+      }),
+    ],
+    [
+      "bad source",
+      JSON.stringify({
+        ...JSON.parse(buildSnapshotData({ ...base, texts: null })),
+        source: { kind: "ftp" },
+      }),
+    ],
+    [
+      "bad scan",
+      JSON.stringify({
+        ...JSON.parse(buildSnapshotData({ ...base, texts: null })),
+        scan: { "a.ts": { lines: "x" } },
+      }),
+    ],
+    [
+      "bad texts",
+      JSON.stringify({
+        ...JSON.parse(buildSnapshotData({ ...base, texts: null })),
+        texts: { "a.ts": 5 },
+      }),
+    ],
+    [
+      "bad seed",
+      JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), seed: "" }),
+    ],
   ])("rejects %s", (_name, json) => {
     expect("error" in parseSnapshotData(json)).toBe(true);
   });
@@ -110,7 +155,9 @@ describe("buildSnapshotHtml", () => {
     expect(html).toContain("<style>body{color:red}</style>");
     expect(html).toContain(`content="${SNAPSHOT_CSP}"`);
     expect(html).not.toContain("default-src &#39;self&#39;");
-    expect(html).toContain(`<script type="module">const a = "$& <${BS}/script> <${BS}!-- </body> <head> ";</script>`);
+    expect(html).toContain(
+      `<script type="module">const a = "$& <${BS}/script> <${BS}!-- </body> <head> ";</script>`,
+    );
     expect(html).toContain(`<script type="application/json" id="lce-snapshot">${data}</script>`);
     // exactly three script blocks' worth of "</script>": module, json (and none stray from the JS)
     expect(html.match(/<\/script>/g)?.length).toBe(2);

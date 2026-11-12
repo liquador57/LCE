@@ -15,7 +15,9 @@ const FIXTURE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtur
 const SHA = commitJson.sha;
 
 /** A context that records every posted reply. */
-function makeCtx(fetchFn: typeof fetch = (async () => new Response("", { status: 404 })) as typeof fetch) {
+function makeCtx(
+  fetchFn: typeof fetch = (async () => new Response("", { status: 404 })) as typeof fetch,
+) {
   const posted: Res[] = [];
   const ctx: Ctx = { state: createState(), post: (r) => posted.push(r), fetchFn };
   return { ctx, posted };
@@ -25,7 +27,10 @@ function makeCtx(fetchFn: typeof fetch = (async () => new Response("", { status:
 async function send(ctx: Ctx, posted: Res[], req: Req): Promise<Res> {
   const before = posted.length;
   await handle(req, ctx);
-  const final = posted.slice(before).filter((r) => r.type === "ok" || r.type === "error").at(-1);
+  const final = posted
+    .slice(before)
+    .filter((r) => r.type === "ok" || r.type === "error")
+    .at(-1);
   if (!final) throw new Error("no final reply");
   return final;
 }
@@ -35,7 +40,10 @@ function localRequest(id: number): Req {
   const entries = fixtureEntries();
   const files: [string, File][] = entries
     .filter((e) => e.kind === "file")
-    .map((e) => [e.path, new File([readFileSync(join(FIXTURE_ROOT, e.path))], e.path.split("/").pop() ?? e.path)]);
+    .map((e) => [
+      e.path,
+      new File([readFileSync(join(FIXTURE_ROOT, e.path))], e.path.split("/").pop() ?? e.path),
+    ]);
   return { id, type: "loadLocal", entries, files, rootName: "sample-repo" };
 }
 
@@ -43,10 +51,16 @@ describe("worker handle: local source", () => {
   test("loadLocal then generate equals calling generate directly", async () => {
     const { ctx, posted } = makeCtx();
     const loaded = await send(ctx, posted, localRequest(1));
-    expect(loaded).toMatchObject({ type: "ok", data: { truncated: false, source: { kind: "local", name: "sample-repo" } } });
+    expect(loaded).toMatchObject({
+      type: "ok",
+      data: { truncated: false, source: { kind: "local", name: "sample-repo" } },
+    });
 
     const res = await send(ctx, posted, { id: 2, type: "generate", seed: "s1" });
-    const direct = generate(normalize(fixtureEntries(), { kind: "local", name: "sample-repo" }), "s1");
+    const direct = generate(
+      normalize(fixtureEntries(), { kind: "local", name: "sample-repo" }),
+      "s1",
+    );
     expect(res).toEqual({ id: 2, type: "ok", data: direct });
     // A "build" progress message precedes the result.
     expect(posted.some((r) => r.type === "progress" && r.stage === "build")).toBe(true);
@@ -69,9 +83,17 @@ describe("worker handle: local source", () => {
     const { ctx, posted } = makeCtx();
     await send(ctx, posted, localRequest(1));
     await send(ctx, posted, { id: 2, type: "generate", seed: "s" });
-    const res = await send(ctx, posted, { id: 3, type: "fileChamber", path: "src/util/strings.ts" });
+    const res = await send(ctx, posted, {
+      id: 3,
+      type: "fileChamber",
+      path: "src/util/strings.ts",
+    });
     if (res.type !== "ok") throw new Error(JSON.stringify(res));
-    const data = res.data as { scan: { todos: { line: number; tag: string }[] }; chamber: { traps: unknown[] }; binary?: boolean };
+    const data = res.data as {
+      scan: { todos: { line: number; tag: string }[] };
+      chamber: { traps: unknown[] };
+      binary?: boolean;
+    };
     expect(data.scan.todos).toEqual(
       expect.arrayContaining([
         { line: 3, tag: "TODO" },
@@ -86,9 +108,15 @@ describe("worker handle: local source", () => {
     const { ctx, posted } = makeCtx();
     await send(ctx, posted, localRequest(1));
     await send(ctx, posted, { id: 2, type: "generate", seed: "s" });
-    const res = await send(ctx, posted, { id: 3, type: "fileChamber", path: "src/util/strings.ts" });
+    const res = await send(ctx, posted, {
+      id: 3,
+      type: "fileChamber",
+      path: "src/util/strings.ts",
+    });
     if (res.type !== "ok") throw new Error(JSON.stringify(res));
-    const data = res.data as { chamber: { chests: { name: string; kind: string; line: number }[] } };
+    const data = res.data as {
+      chamber: { chests: { name: string; kind: string; line: number }[] };
+    };
     expect(data.chamber.chests.map((c) => [c.kind, c.name, c.line])).toEqual([
       ["function", "upper", 2],
       ["function", "trim", 8],
@@ -111,7 +139,10 @@ describe("worker handle: local source", () => {
     });
     for (const path of ["logo.png", "blob.dat"]) {
       const res = await send(ctx, posted, { id: 2, type: "fileChamber", path });
-      expect(res).toMatchObject({ type: "ok", data: { text: "", binary: true, chamber: { chests: [], traps: [] } } });
+      expect(res).toMatchObject({
+        type: "ok",
+        data: { text: "", binary: true, chamber: { chests: [], traps: [] } },
+      });
     }
   });
 
@@ -126,7 +157,11 @@ describe("worker handle: local source", () => {
     const res = await send(ctx, posted, { id: 3, type: "roomInterior", roomId: entrance.id });
     expect(res).toMatchObject({ type: "ok", data: { interior: { roomId: entrance.id } } });
 
-    const missing = await send(ctx, posted, { id: 4, type: "roomInterior", roomId: "no/such/room" });
+    const missing = await send(ctx, posted, {
+      id: 4,
+      type: "roomInterior",
+      roomId: "no/such/room",
+    });
     expect(missing).toMatchObject({ type: "error", code: "not_found" });
   });
 
@@ -159,13 +194,22 @@ describe("worker handle: local source", () => {
     expect(data.features["src/util/strings.ts"]?.map((f) => f.kind) ?? []).not.toContain("monster");
     expect(data.features["src/util/math.ts"]?.map((f) => f.kind)).toContain("monster");
     // The scan is empty until a later task, so there are no traps.
-    expect(Object.values(data.features).flat().some((f) => f.kind === "trap")).toBe(false);
+    expect(
+      Object.values(data.features)
+        .flat()
+        .some((f) => f.kind === "trap"),
+    ).toBe(false);
   });
 
   test("features: a labyrinthNames override reaches the signals", async () => {
     const { ctx, posted } = makeCtx();
     await send(ctx, posted, localRequest(1));
-    const res = await send(ctx, posted, { id: 2, type: "features", now: 0, labyrinthNames: ["util"] });
+    const res = await send(ctx, posted, {
+      id: 2,
+      type: "features",
+      now: 0,
+      labyrinthNames: ["util"],
+    });
     if (res.type !== "ok") throw new Error(JSON.stringify(res));
     const data = res.data as { features: Record<string, { kind: string }[]> };
     expect(data.features["src/util"]?.map((f) => f.kind)).toEqual(["labyrinth"]);
@@ -173,7 +217,10 @@ describe("worker handle: local source", () => {
 
   test("features before any load -> no_source", async () => {
     const { ctx, posted } = makeCtx();
-    expect(await send(ctx, posted, { id: 1, type: "features", now: 0 })).toMatchObject({ type: "error", code: "no_source" });
+    expect(await send(ctx, posted, { id: 1, type: "features", now: 0 })).toMatchObject({
+      type: "error",
+      code: "no_source",
+    });
   });
 });
 
@@ -193,8 +240,13 @@ describe("worker handle: GitHub source", () => {
     }) as typeof fetch;
     const { ctx, posted } = makeCtx(fetchFn);
     const res = await send(ctx, posted, { id: 1, type: "loadGithub", input: "o/r" });
-    expect(res).toMatchObject({ type: "ok", data: { source: { kind: "github", owner: "o", repo: "r", sha: SHA } } });
-    const stages = posted.filter((r) => r.type === "progress").map((r) => (r.type === "progress" ? r.stage : ""));
+    expect(res).toMatchObject({
+      type: "ok",
+      data: { source: { kind: "github", owner: "o", repo: "r", sha: SHA } },
+    });
+    const stages = posted
+      .filter((r) => r.type === "progress")
+      .map((r) => (r.type === "progress" ? r.stage : ""));
     expect(stages).toEqual(["resolve", "tree"]);
   });
 
@@ -206,10 +258,19 @@ describe("worker handle: GitHub source", () => {
 
   test("rate_limited passes through with resetAt", async () => {
     const fetchFn = (async () =>
-      new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1700000000" } })) as typeof fetch;
+      new Response("{}", {
+        status: 403,
+        headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1700000000" },
+      })) as typeof fetch;
     const { ctx, posted } = makeCtx(fetchFn);
     const res = await send(ctx, posted, { id: 1, type: "loadGithub", input: "o/r" });
-    expect(res).toEqual({ id: 1, type: "error", code: "rate_limited", message: "GitHub rate limit reached", resetAt: 1_700_000_000_000 });
+    expect(res).toEqual({
+      id: 1,
+      type: "error",
+      code: "rate_limited",
+      message: "GitHub rate limit reached",
+      resetAt: 1_700_000_000_000,
+    });
   });
 
   test("not_found passes through", async () => {
@@ -222,7 +283,9 @@ describe("worker handle: GitHub source", () => {
     // A fetch that never answers on its own; it only settles when aborted.
     const hanging = ((_input: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        init?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("aborted", "AbortError")),
+        );
       })) as typeof fetch;
     const { ctx, posted } = makeCtx(hanging);
     const pending = handle({ id: 7, type: "loadGithub", input: "o/r" }, ctx);
@@ -241,7 +304,10 @@ describe("worker handle: paths (search index)", () => {
   test("paths before generate -> no_source", async () => {
     const { ctx, posted } = makeCtx();
     await send(ctx, posted, localRequest(1));
-    expect(await send(ctx, posted, { id: 2, type: "paths" })).toMatchObject({ type: "error", code: "no_source" });
+    expect(await send(ctx, posted, { id: 2, type: "paths" })).toMatchObject({
+      type: "error",
+      code: "no_source",
+    });
   });
 
   test("lists every file and folder, sorted, hiding what is inside labyrinths", async () => {
@@ -270,13 +336,21 @@ describe("worker handle: paths (search index)", () => {
 
 type Scanned = Record<string, { lines: number; todos: { line: number; tag: string }[] }>;
 const updates = (posted: Res[]): Scanned =>
-  Object.assign({}, ...posted.flatMap((r) => (r.type === "scanUpdate" ? [r.results] : []))) as Scanned;
+  Object.assign(
+    {},
+    ...posted.flatMap((r) => (r.type === "scanUpdate" ? [r.results] : [])),
+  ) as Scanned;
 
 describe("worker handle: local scan", () => {
   test("scans the text files, finds the known TODO/FIXME, skips the PNG, and reports a summary", async () => {
     const { ctx, posted } = makeCtx();
     await send(ctx, posted, localRequest(1));
-    const res = await send(ctx, posted, { id: 2, type: "scan", maxFiles: Infinity, maxBytes: Infinity });
+    const res = await send(ctx, posted, {
+      id: 2,
+      type: "scan",
+      maxFiles: Infinity,
+      maxBytes: Infinity,
+    });
     if (res.type !== "ok") throw new Error(JSON.stringify(res));
     const found = updates(posted);
     expect(found["src/util/strings.ts"]?.todos).toEqual(
@@ -293,7 +367,9 @@ describe("worker handle: local scan", () => {
     // The results also live in the worker state, so `features` shows traps.
     const feats = await send(ctx, posted, { id: 3, type: "features", now: 0 });
     if (feats.type !== "ok") throw new Error(JSON.stringify(feats));
-    const kinds = (feats.data as { features: Record<string, { kind: string }[]> }).features["src/util/strings.ts"]?.map((f) => f.kind);
+    const kinds = (feats.data as { features: Record<string, { kind: string }[]> }).features[
+      "src/util/strings.ts"
+    ]?.map((f) => f.kind);
     expect(kinds).toContain("trap");
   });
 
@@ -308,7 +384,9 @@ describe("worker handle: local scan", () => {
       rootName: "r",
     });
     await send(ctx, posted, { id: 2, type: "scan", maxFiles: Infinity, maxBytes: Infinity });
-    const batches = posted.filter((r) => r.type === "scanUpdate").map((r) => (r.type === "scanUpdate" ? Object.keys(r.results).length : 0));
+    const batches = posted
+      .filter((r) => r.type === "scanUpdate")
+      .map((r) => (r.type === "scanUpdate" ? Object.keys(r.results).length : 0));
     expect(batches).toEqual([50, 50, 20]);
     const last = posted.filter((r) => r.type === "progress" && r.stage === "scan").at(-1);
     expect(last).toMatchObject({ done: 120, total: 120 });
@@ -331,7 +409,12 @@ describe("worker handle: local scan", () => {
       ],
       rootName: "r",
     });
-    const res = await send(ctx, posted, { id: 2, type: "scan", maxFiles: Infinity, maxBytes: Infinity });
+    const res = await send(ctx, posted, {
+      id: 2,
+      type: "scan",
+      maxFiles: Infinity,
+      maxBytes: Infinity,
+    });
     expect(Object.keys(updates(posted))).toEqual(["ok.txt"]);
     expect(res).toMatchObject({ type: "ok", data: { scanned: 1, skipped: 1, failed: 0 } });
   });
@@ -339,7 +422,13 @@ describe("worker handle: local scan", () => {
   test("the labyrinth override decides which folders are not scanned", async () => {
     const { ctx, posted } = makeCtx();
     await send(ctx, posted, localRequest(1));
-    await send(ctx, posted, { id: 2, type: "scan", maxFiles: Infinity, maxBytes: Infinity, labyrinthNames: ["util"] });
+    await send(ctx, posted, {
+      id: 2,
+      type: "scan",
+      maxFiles: Infinity,
+      maxBytes: Infinity,
+      labyrinthNames: ["util"],
+    });
     const found = updates(posted);
     expect(found["src/util/strings.ts"]).toBeUndefined();
     expect(found["node_modules/left-pad/index.js"]).toBeDefined();
@@ -348,8 +437,18 @@ describe("worker handle: local scan", () => {
   test("scanPlan counts the files the scan would read", async () => {
     const { ctx, posted } = makeCtx();
     await send(ctx, posted, localRequest(1));
-    const plan = await send(ctx, posted, { id: 2, type: "scanPlan", maxFiles: Infinity, maxBytes: Infinity });
-    const scan = await send(ctx, posted, { id: 3, type: "scan", maxFiles: Infinity, maxBytes: Infinity });
+    const plan = await send(ctx, posted, {
+      id: 2,
+      type: "scanPlan",
+      maxFiles: Infinity,
+      maxBytes: Infinity,
+    });
+    const scan = await send(ctx, posted, {
+      id: 3,
+      type: "scan",
+      maxFiles: Infinity,
+      maxBytes: Infinity,
+    });
     if (plan.type !== "ok" || scan.type !== "ok") throw new Error("not ok");
     const { count, bytes } = plan.data as { count: number; bytes: number };
     const s = scan.data as { scanned: number; skipped: number; failed: number };
@@ -370,14 +469,20 @@ describe("worker handle: local scan", () => {
 
   test("scan before any load -> no_source", async () => {
     const { ctx, posted } = makeCtx();
-    expect(await send(ctx, posted, { id: 1, type: "scan", maxFiles: 1, maxBytes: 1 })).toMatchObject({ type: "error", code: "no_source" });
+    expect(
+      await send(ctx, posted, { id: 1, type: "scan", maxFiles: 1, maxBytes: 1 }),
+    ).toMatchObject({ type: "error", code: "no_source" });
   });
 });
 
 describe("worker handle: GitHub scan", () => {
   const SRC = { kind: "github", owner: "o", repo: "r", sha: SHA, ref: "main" } as const;
   const fileCount = 40;
-  const entries = Array.from({ length: fileCount }, (_, i) => ({ path: `src/f${String(i).padStart(2, "0")}.ts`, kind: "file" as const, size: 10 }));
+  const entries = Array.from({ length: fileCount }, (_, i) => ({
+    path: `src/f${String(i).padStart(2, "0")}.ts`,
+    kind: "file" as const,
+    size: 10,
+  }));
 
   /**
    * A fake raw.githubusercontent.com. Each request waits on `gate` (or a millisecond), tracks how many
@@ -448,7 +553,9 @@ describe("worker handle: GitHub scan", () => {
     release();
     await done;
     expect(raw.urls).toHaveLength(6); // nothing new started
-    const final = posted.filter((r) => r.id === 1 && (r.type === "ok" || r.type === "error")).at(-1);
+    const final = posted
+      .filter((r) => r.id === 1 && (r.type === "ok" || r.type === "error"))
+      .at(-1);
     expect(final).toMatchObject({ type: "error", code: "cancelled" });
   });
 
@@ -460,7 +567,9 @@ describe("worker handle: GitHub scan", () => {
     while (!posted.some((r) => r.type === "scanUpdate")) await new Promise((r) => setTimeout(r, 2));
     await handle({ id: 2, type: "cancel", target: 1 }, ctx);
     await done;
-    expect(posted.filter((r) => r.id === 1 && r.type === "error").at(-1)).toMatchObject({ code: "cancelled" });
+    expect(posted.filter((r) => r.id === 1 && r.type === "error").at(-1)).toMatchObject({
+      code: "cancelled",
+    });
     expect(Object.keys(ctx.state.scan).length).toBeGreaterThanOrEqual(25);
     expect(Object.keys(ctx.state.scan).length).toBeLessThan(40);
   });
@@ -484,13 +593,25 @@ describe("worker handle: GitHub scan", () => {
 
   test("a 403 also stops the scan; a 404 only skips that file", async () => {
     const forbidden = githubCtx(fakeRaw({ failAt: (n) => (n === 3 ? 403 : null) }).fetchFn);
-    expect(await send(forbidden.ctx, forbidden.posted, { id: 1, type: "scan", maxFiles: 40, maxBytes: 1e9 })).toMatchObject({
+    expect(
+      await send(forbidden.ctx, forbidden.posted, {
+        id: 1,
+        type: "scan",
+        maxFiles: 40,
+        maxBytes: 1e9,
+      }),
+    ).toMatchObject({
       type: "error",
       code: "rate_limited",
     });
 
     const missing = githubCtx(fakeRaw({ failAt: (n) => (n === 3 ? 404 : null) }).fetchFn);
-    const res = await send(missing.ctx, missing.posted, { id: 1, type: "scan", maxFiles: 40, maxBytes: 1e9 });
+    const res = await send(missing.ctx, missing.posted, {
+      id: 1,
+      type: "scan",
+      maxFiles: 40,
+      maxBytes: 1e9,
+    });
     expect(res).toMatchObject({ type: "ok", data: { scanned: 39, failed: 1 } });
   });
 

@@ -3,7 +3,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "..", "tests", "fixtures", "sample-repo");
+const FIXTURE = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "tests",
+  "fixtures",
+  "sample-repo",
+);
 
 /** Reads the fixture repo as { path, content } text files (binary files such as the .png are skipped). */
 function readFixture(): { path: string; content: string }[] {
@@ -14,7 +20,8 @@ function readFixture(): { path: string; content: string }[] {
     for (const d of readdirSync(join(FIXTURE, rel), { withFileTypes: true })) {
       const path = rel === "" ? d.name : `${rel}/${d.name}`;
       if (d.isDirectory()) stack.push(path);
-      else if (!d.name.endsWith(".png")) out.push({ path, content: readFileSync(join(FIXTURE, path), "utf8") });
+      else if (!d.name.endsWith(".png"))
+        out.push({ path, content: readFileSync(join(FIXTURE, path), "utf8") });
     }
   }
   return out;
@@ -27,7 +34,10 @@ test("walk the fixture: map, a11y list, room, file, code view, back up", async (
   await page.goto("/");
   await page.waitForFunction(() => typeof window.__lceLoadFixture === "function");
   const files = readFixture();
-  await page.evaluate(([f, name]) => window.__lceLoadFixture?.(f as never, name as string), [files, "sample-repo"] as const);
+  await page.evaluate(([f, name]) => window.__lceLoadFixture?.(f as never, name as string), [
+    files,
+    "sample-repo",
+  ] as const);
 
   await expect(page.locator("canvas.map-canvas")).toBeVisible();
   const crumbs = page.locator(".breadcrumb .crumb");
@@ -52,13 +62,18 @@ test("walk the fixture: map, a11y list, room, file, code view, back up", async (
   await expect(crumbs.last()).toHaveText("strings.ts");
   await expect(page.locator(".code-body")).toContainText("TODO");
   // The file's details explain its signals (the dropped fixture was just modified, so it glows).
-  await expect(page.locator(".detail-rows", { hasText: "Glow" })).toContainText("Modified in the last 14 days");
+  await expect(page.locator(".detail-rows", { hasText: "Glow" })).toContainText(
+    "Modified in the last 14 days",
+  );
 
   // Outline chests: strings.ts has functions, listed with their kind and line.
-  await expect(page.locator('.place-btn', { hasText: /^Function upper, line 2$/ })).toHaveCount(1);
+  await expect(page.locator(".place-btn", { hasText: /^Function upper, line 2$/ })).toHaveCount(1);
 
   // A chest or trap button scrolls to and highlights its line.
-  await page.locator(".place-btn", { hasText: /^TODO, line \d+$/ }).first().click();
+  await page
+    .locator(".place-btn", { hasText: /^TODO, line \d+$/ })
+    .first()
+    .click();
   await expect(page.locator(".code-line.hl")).toHaveCount(1);
 
   await page.screenshot({ path: "e2e/__screens__/m3.png" });
@@ -76,7 +91,13 @@ test("walk the fixture: map, a11y list, room, file, code view, back up", async (
 
 // ---- polish: errors, loading, privacy, accessibility ----------------------------------------------
 
-const GH_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "tests", "fixtures", "github");
+const GH_FIXTURES = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "tests",
+  "fixtures",
+  "github",
+);
 const ghFixture = (name: string): string => readFileSync(join(GH_FIXTURES, name), "utf8");
 
 /** CORS headers: a page on localhost may only read a cross-origin reply (and these headers) when they are present. */
@@ -105,7 +126,10 @@ async function submitRepo(page: Page, text: string): Promise<void> {
 async function loadFixture(page: Page, files = readFixture()): Promise<void> {
   await page.goto("/");
   await page.waitForFunction(() => typeof window.__lceLoadFixture === "function");
-  await page.evaluate(([f, name]) => window.__lceLoadFixture?.(f as never, name as string), [files, "sample-repo"] as const);
+  await page.evaluate(([f, name]) => window.__lceLoadFixture?.(f as never, name as string), [
+    files,
+    "sample-repo",
+  ] as const);
   await expect(page.locator("canvas.map-canvas")).toBeVisible();
 }
 
@@ -125,7 +149,11 @@ test("a spent rate limit shows the reset time and the local-clone hint", async (
   await page.route("https://api.github.com/**", (route: Route) =>
     route.fulfill({
       status: 403,
-      headers: { ...CORS, "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 600) },
+      headers: {
+        ...CORS,
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 600),
+      },
       contentType: "application/json",
       body: "{}",
     }),
@@ -143,10 +171,21 @@ test("a truncated tree opens the map with a dismissible banner", async ({ page }
   await page.route("https://api.github.com/**", (route: Route) => {
     const url = route.request().url();
     if (url.includes("/git/trees/")) {
-      return route.fulfill({ status: 200, headers: CORS, contentType: "application/json", body: ghFixture("tree-truncated.json") });
+      return route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: "application/json",
+        body: ghFixture("tree-truncated.json"),
+      });
     }
-    if (url.includes("/commits/")) return route.fulfill({ status: 200, headers: CORS, contentType: "text/plain", body: sha });
-    return route.fulfill({ status: 200, headers: CORS, contentType: "application/json", body: ghFixture("repo.json") });
+    if (url.includes("/commits/"))
+      return route.fulfill({ status: 200, headers: CORS, contentType: "text/plain", body: sha });
+    return route.fulfill({
+      status: 200,
+      headers: CORS,
+      contentType: "application/json",
+      body: ghFixture("repo.json"),
+    });
   });
   await submitRepo(page, "o/r");
   await expect(page.locator("canvas.map-canvas")).toBeVisible();
@@ -174,14 +213,37 @@ test("Cancel stops a slow GitHub load and returns to an idle home screen", async
   await expect(page.getByRole("alert")).toBeHidden();
 });
 
-test("? opens the help with every key, Esc closes it and focus returns to the opener", async ({ page }) => {
+test("? opens the help with every key, Esc closes it and focus returns to the opener", async ({
+  page,
+}) => {
   await loadFixture(page);
   const dialog = page.getByRole("dialog", { name: "Keyboard help" });
 
   await page.keyboard.press("?");
   await expect(dialog).toBeVisible();
   const keycaps = await dialog.locator("kbd").allTextContents();
-  for (const key of ["W", "A", "S", "D", "↑", "↓", "←", "→", "Enter", "E", "Esc", "Backspace", "/", "+", "=", "-", "M", "L", "F", "?"]) {
+  for (const key of [
+    "W",
+    "A",
+    "S",
+    "D",
+    "↑",
+    "↓",
+    "←",
+    "→",
+    "Enter",
+    "E",
+    "Esc",
+    "Backspace",
+    "/",
+    "+",
+    "=",
+    "-",
+    "M",
+    "L",
+    "F",
+    "?",
+  ]) {
     expect(keycaps, `help lists ${key}`).toContain(key);
   }
   // Tab stays inside the dialog.
@@ -201,20 +263,28 @@ test("? opens the help with every key, Esc closes it and focus returns to the op
   await expect(helpBtn).toBeFocused();
 });
 
-test("keyboard only: Tab reaches the Places list and Enter keeps focus inside the rebuilt list", async ({ page }) => {
+test("keyboard only: Tab reaches the Places list and Enter keeps focus inside the rebuilt list", async ({
+  page,
+}) => {
   await loadFixture(page);
   let onPlace = false;
   for (let i = 0; i < 40 && !onPlace; i++) {
     await page.keyboard.press("Tab");
-    onPlace = await page.evaluate(() => document.activeElement?.classList.contains("place-btn") ?? false);
+    onPlace = await page.evaluate(
+      () => document.activeElement?.classList.contains("place-btn") ?? false,
+    );
   }
   expect(onPlace).toBe(true);
   await page.keyboard.press("Enter"); // enters a room: the list is rebuilt
   await expect(page.locator(".breadcrumb .crumb")).toHaveCount(2);
-  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest(".places-list"))).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest(".places-list")))
+    .toBe(true);
 });
 
-test("high contrast: the toolbar toggle switches and remembers it; the system setting is honoured", async ({ page }) => {
+test("high contrast: the toolbar toggle switches and remembers it; the system setting is honoured", async ({
+  page,
+}) => {
   await loadFixture(page);
   const html = page.locator("html");
   await expect(html).not.toHaveAttribute("data-contrast", "high");
@@ -223,7 +293,9 @@ test("high contrast: the toolbar toggle switches and remembers it; the system se
   await toggle.click();
   await expect(html).toHaveAttribute("data-contrast", "high");
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(0, 0, 0)");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
+    "rgb(0, 0, 0)",
+  );
   await page.reload();
   await expect(html).toHaveAttribute("data-contrast", "high"); // remembered
 
@@ -245,7 +317,9 @@ test("keyboard focus draws a visible ring", async ({ page }) => {
   expect(ring.width).toBeGreaterThanOrEqual(2);
 });
 
-test("code view: very long lines are clipped, and a target beyond line 5,000 says so", async ({ page }) => {
+test("code view: very long lines are clipped, and a target beyond line 5,000 says so", async ({
+  page,
+}) => {
   const lines = Array.from({ length: 5100 }, (_, i) => `const v${i} = ${i};`);
   lines[0] = "var m=" + "x".repeat(5000) + ";";
   lines[5049] = "// TODO: far away";
@@ -253,9 +327,14 @@ test("code view: very long lines are clipped, and a target beyond line 5,000 say
   await page.locator(".place-btn", { hasText: /^Enter sample-repo \(/ }).click();
   await page.locator(".place-btn", { hasText: /^Open big\.js$/ }).click();
   await expect(page.locator(".code-line").first()).toBeVisible();
-  const firstLen = await page.locator(".code-line .lt").first().evaluate((n) => (n.textContent ?? "").length);
+  const firstLen = await page
+    .locator(".code-line .lt")
+    .first()
+    .evaluate((n) => (n.textContent ?? "").length);
   expect(firstLen).toBe(2001);
   await expect(page.locator(".code-line")).toHaveCount(5000);
   await page.locator(".place-btn", { hasText: /^TODO, line 5050$/ }).click();
-  await expect(page.locator(".code-note")).toHaveText("Line 5050 is beyond the first 5,000 lines shown.");
+  await expect(page.locator(".code-note")).toHaveText(
+    "Line 5050 is beyond the first 5,000 lines shown.",
+  );
 });

@@ -13,39 +13,78 @@ import rs from "../fixtures/outline/sample.rs?raw";
 import md from "../fixtures/outline/sample.md?raw";
 
 /** Compact view for assertions: "kind name@line". */
-const show = (syms: OutlineSymbol[]): string[] => syms.map((s) => `${s.kind[0]} ${s.name}@${s.line}`);
-const run = (text: string, ext: string): string[] => show(extractSymbols(text, langFromExt(ext), ext));
+const show = (syms: OutlineSymbol[]): string[] =>
+  syms.map((s) => `${s.kind[0]} ${s.name}@${s.line}`);
+const run = (text: string, ext: string): string[] =>
+  show(extractSymbols(text, langFromExt(ext), ext));
 
 describe("extractSymbols per language (fixtures)", () => {
   test("js/ts", () => {
     expect(run(ts, "ts")).toEqual([
-      "f alpha@6", "f beta@16", "f gamma@23", "f delta@24", "f eps@27", "f zeta@28",
-      "c Widget@30", "f create@31", "f load@34", "f size@41", "f helper@44", "f constructor@48",
+      "f alpha@6",
+      "f beta@16",
+      "f gamma@23",
+      "f delta@24",
+      "f eps@27",
+      "f zeta@28",
+      "c Widget@30",
+      "f create@31",
+      "f load@34",
+      "f size@41",
+      "f helper@44",
+      "f constructor@48",
     ]);
   });
   test("python (decorators skipped, docstring ignored)", () => {
     expect(run(py, "py")).toEqual([
-      "f alpha@6", "f beta@12", "c Widget@17", "f method@18", "f create@23",
+      "f alpha@6",
+      "f beta@12",
+      "c Widget@17",
+      "f method@18",
+      "f create@23",
     ]);
   });
   test("c", () => {
     expect(run(c, "c")).toEqual([
-      "c Point@4", "c Node@8", "f sub@14", "f name@25", "c Color@30", "f multi@32",
+      "c Point@4",
+      "c Node@8",
+      "f sub@14",
+      "f name@25",
+      "c Color@30",
+      "f multi@32",
     ]);
   });
   test("c++", () => {
     expect(run(cpp, "cpp")).toEqual([
-      "c Widget@3", "f Widget@5", "f ~Widget@6", "f size@7", "f maxOf@12", "f Widget::compute@16", "c Pair@23",
+      "c Widget@3",
+      "f Widget@5",
+      "f ~Widget@6",
+      "f size@7",
+      "f maxOf@12",
+      "f Widget::compute@16",
+      "c Pair@23",
     ]);
   });
   test("c#", () => {
     expect(run(cs, "cs")).toEqual([
-      "c Widget@5", "f Widget@7", "f LoadAsync@11", "f Twice@24", "c IShape@27", "c Color@32", "c Person@33",
+      "c Widget@5",
+      "f Widget@7",
+      "f LoadAsync@11",
+      "f Twice@24",
+      "c IShape@27",
+      "c Color@32",
+      "c Person@33",
     ]);
   });
   test("java", () => {
     expect(run(java, "java")).toEqual([
-      "c Widget@3", "f run@7", "f run@11", "f build@18", "f Widget@23", "c Shape@30", "c Color@31",
+      "c Widget@3",
+      "f run@7",
+      "f run@11",
+      "f build@18",
+      "f Widget@23",
+      "c Shape@30",
+      "c Color@31",
     ]);
   });
   test("go (methods report the method name)", () => {
@@ -53,8 +92,17 @@ describe("extractSymbols per language (fixtures)", () => {
   });
   test("rust", () => {
     expect(run(rs, "rs")).toEqual([
-      "c Point@2", "c Shape@5", "f area@6", "c impl Point@8", "f new@9", "f load@14",
-      "c impl Shape for Wrapper@16", "f area@17", "f raw@19", "c Kind@20", "f lifetimes@21",
+      "c Point@2",
+      "c Shape@5",
+      "f area@6",
+      "c impl Point@8",
+      "f new@9",
+      "f load@14",
+      "c impl Shape for Wrapper@16",
+      "f area@17",
+      "f raw@19",
+      "c Kind@20",
+      "f lifetimes@21",
     ]);
   });
 });
@@ -83,10 +131,13 @@ describe("false-positive guards", () => {
     expect(run(src, "js")).toEqual(["f y@2"]);
   });
   test("c: control flow with braces is not a function", () => {
-    expect(run("int main(void) {\n  if (x) {\n  }\n  else if (y) {\n  }\n}\n", "c")).toEqual(["f main@1"]);
+    expect(run("int main(void) {\n  if (x) {\n  }\n  else if (y) {\n  }\n}\n", "c")).toEqual([
+      "f main@1",
+    ]);
   });
   test("java: new Foo() { and else-if are not methods", () => {
-    const src = "class A {\n  void m() {\n    x = new Foo() {\n    };\n    if (a) {\n    } else if (b) {\n    }\n  }\n}\n";
+    const src =
+      "class A {\n  void m() {\n    x = new Foo() {\n    };\n    if (a) {\n    } else if (b) {\n    }\n  }\n}\n";
     expect(run(src, "java")).toEqual(["c A@1", "f m@2"]);
   });
   test("unknown extension is not matched as code", () => {
@@ -141,14 +192,15 @@ describe("robustness", () => {
     expect(run(src, "js")).toEqual(["f real@3"]);
   });
   test("CRLF source with a multi-line block comment keeps exact line numbers", () => {
-    const src = "/* one\r\n two\r\n three */\r\nfunction a() {\r\n}\r\n// x\r\nfunction b() {\r\n}\r\n";
+    const src =
+      "/* one\r\n two\r\n three */\r\nfunction a() {\r\n}\r\n// x\r\nfunction b() {\r\n}\r\n";
     expect(run(src, "js")).toEqual(["f a@4", "f b@7"]);
   });
   test.each([
     ["block comment", "js", "function a() {}\n/* function b() {\n", ["f a@1"]],
     ["backtick template", "js", "function a() {}\nconst t = `function b() {\n", ["f a@1"]],
     ["python triple quote", "py", "def a():\n    pass\ns = '''def b():\n", ["f a@1"]],
-    ["rust raw string", "rs", "fn a() {}\nlet r = r#\"fn b() {\n", ["f a@1"]],
+    ["rust raw string", "rs", 'fn a() {}\nlet r = r#"fn b() {\n', ["f a@1"]],
     ["lone quote", "js", "function a() {}\nconst s = '", ["f a@1"]],
   ] as const)("unterminated %s at EOF does not throw", (_n, ext, src, expected) => {
     expect(run(src, ext)).toEqual(expected);

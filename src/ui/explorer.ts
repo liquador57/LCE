@@ -93,7 +93,12 @@ export function initialState(grid: TileGrid, spawn: Vec): ExplorerState {
 }
 
 /** Descends to `level`: remembers where we are now on the stack, then switches grid and spot. */
-export function enterLevel(state: ExplorerState, level: Level, grid: TileGrid, spawn: Vec): ExplorerState {
+export function enterLevel(
+  state: ExplorerState,
+  level: Level,
+  grid: TileGrid,
+  spawn: Vec,
+): ExplorerState {
   return {
     level,
     grid,
@@ -119,7 +124,12 @@ function goUp(state: ExplorerState): StepResult {
   const top = state.stack[state.stack.length - 1];
   if (!top) return unchanged(state);
   return {
-    state: { level: top.level, grid: top.grid, player: top.player, stack: state.stack.slice(0, -1) },
+    state: {
+      level: top.level,
+      grid: top.grid,
+      player: top.player,
+      stack: state.stack.slice(0, -1),
+    },
     effects: [],
   };
 }
@@ -145,19 +155,24 @@ function trigger(state: ExplorerState, scene: SceneLookup, from: Vec | null): St
     if (from === null) return { state, effects: overviewInteract(here) };
     const before = scene.roomAt(from.x, from.y);
     // Only entering a DIFFERENT room selects it; walking around inside one is silent.
-    if (here && here.roomId !== before?.roomId) return { state, effects: [{ type: "select", path: here.folder }] };
+    if (here && here.roomId !== before?.roomId)
+      return { state, effects: [{ type: "select", path: here.folder }] };
     return unchanged(state);
   }
 
   if (level.kind === "room") {
-    if (cell?.kind === "chamberDoor") return { state, effects: [{ type: "enterFile", path: cell.path }] };
+    if (cell?.kind === "chamberDoor")
+      return { state, effects: [{ type: "enterFile", path: cell.path }] };
     if (cell?.kind === "exit") {
-      return cell.up ? goUp(state) : { state, effects: [{ type: "enterRoom", roomId: cell.roomId }] };
+      return cell.up
+        ? goUp(state)
+        : { state, effects: [{ type: "enterRoom", roomId: cell.roomId }] };
     }
     const chamber = scene.chamberAt(player.x, player.y);
     if (chamber === null) return unchanged(state);
     if (from === null) return { state, effects: [{ type: "enterFile", path: chamber }] };
-    if (chamber !== scene.chamberAt(from.x, from.y)) return { state, effects: [{ type: "select", path: chamber }] };
+    if (chamber !== scene.chamberAt(from.x, from.y))
+      return { state, effects: [{ type: "select", path: chamber }] };
     return unchanged(state);
   }
 
@@ -181,19 +196,32 @@ function move(state: ExplorerState, dx: number, dy: number, scene: SceneLookup):
   const ny = player.y + dy;
   if (!walkable(grid, nx, ny)) return unchanged(state);
   // No corner cutting: a diagonal step needs both neighbouring cells it squeezes between to be open.
-  if (dx !== 0 && dy !== 0 && (!walkable(grid, player.x + dx, player.y) || !walkable(grid, player.x, player.y + dy)))
+  if (
+    dx !== 0 &&
+    dy !== 0 &&
+    (!walkable(grid, player.x + dx, player.y) || !walkable(grid, player.x, player.y + dy))
+  )
     return unchanged(state);
   const moved: ExplorerState = { ...state, player: { x: nx, y: ny } };
   return trigger(moved, scene, player);
 }
 
-function click(state: ExplorerState, x: number, y: number, double: boolean, scene: SceneLookup): StepResult {
+function click(
+  state: ExplorerState,
+  x: number,
+  y: number,
+  double: boolean,
+  scene: SceneLookup,
+): StepResult {
   const { level } = state;
   if (level.kind === "overview") {
     const room = scene.roomAt(x, y);
     if (!room) return unchanged(state);
     const moved: ExplorerState = { ...state, player: { ...room.center } };
-    return { state: moved, effects: double ? overviewInteract(room) : [{ type: "select", path: room.folder }] };
+    return {
+      state: moved,
+      effects: double ? overviewInteract(room) : [{ type: "select", path: room.folder }],
+    };
   }
   if (level.kind === "room") {
     const cell = scene.at(x, y);
@@ -203,7 +231,8 @@ function click(state: ExplorerState, x: number, y: number, double: boolean, scen
   const cell = scene.at(x, y);
   if (cell?.kind === "chest" || cell?.kind === "trap")
     return { state, effects: [{ type: "openCode", path: level.path, line: cell.line }] };
-  if (cell?.kind === "lectern") return { state, effects: [{ type: "openCode", path: level.path, line: 1 }] };
+  if (cell?.kind === "lectern")
+    return { state, effects: [{ type: "openCode", path: level.path, line: 1 }] };
   return unchanged(state);
 }
 
@@ -224,13 +253,20 @@ export function step(state: ExplorerState, action: Action, scene: SceneLookup): 
         // Everything is entered from the overview, so the bottom of the stack IS the overview.
         const bottom = state.stack[0];
         return bottom
-          ? { state: { level: bottom.level, grid: bottom.grid, player: bottom.player, stack: [] }, effects: [] }
+          ? {
+              state: { level: bottom.level, grid: bottom.grid, player: bottom.player, stack: [] },
+              effects: [],
+            }
           : unchanged(state);
       }
       // Rooms and files need data from the worker: ask for it; main.ts calls enterLevel afterwards.
       return {
         state,
-        effects: [target.kind === "room" ? { type: "enterRoom", roomId: target.roomId } : { type: "enterFile", path: target.path }],
+        effects: [
+          target.kind === "room"
+            ? { type: "enterRoom", roomId: target.roomId }
+            : { type: "enterFile", path: target.path },
+        ],
       };
     }
   }

@@ -25,7 +25,12 @@ body {
   margin: 0;
   background: var(--lce-bg);
   color: var(--lce-fg);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
 }
 
 #app {
@@ -371,7 +376,12 @@ body.dragging #app {
   margin: 0;
   padding: 0.5rem 1rem;
   color: var(--lce-muted);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
 }
 
 /* Legend and minimap */

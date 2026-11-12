@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { BINARY_EXTS, isBinary, isProbablyText, scanText, selectScanTargets } from "../../src/scanner/contentScan";
+import {
+  BINARY_EXTS,
+  isBinary,
+  isProbablyText,
+  scanText,
+  selectScanTargets,
+} from "../../src/scanner/contentScan";
 import { isInLabyrinth } from "../../src/core/labyrinths";
 import { normalize } from "../../src/scanner/normalize";
 import type { FileNode, SourceRef } from "../../src/core/types";
@@ -7,13 +13,21 @@ import { fixtureEntries } from "../helpers/fixture";
 
 const local: SourceRef = { kind: "local", name: "sample-repo" };
 const tree = () => normalize(fixtureEntries(), local);
-const node = (path: string, ext: string, type: FileNode["type"] = "file"): FileNode => ({ path, type, size: 1, ext });
+const node = (path: string, ext: string, type: FileNode["type"] = "file"): FileNode => ({
+  path,
+  type,
+  size: 1,
+  ext,
+});
 
 describe("scanText", () => {
   test("finds uppercase whole-word tags with 1-based lines", () => {
     expect(scanText("a\n// TODO x\nFIXME\ntodo")).toEqual({
       lines: 4,
-      todos: [{ line: 2, tag: "TODO" }, { line: 3, tag: "FIXME" }],
+      todos: [
+        { line: 2, tag: "TODO" },
+        { line: 3, tag: "FIXME" },
+      ],
     });
   });
   test("todos / TODOS do not match; HACK and XXX do", () => {
@@ -23,7 +37,10 @@ describe("scanText", () => {
     ]);
   });
   test("two tags on one line give two entries in column order", () => {
-    expect(scanText("FIXME then TODO").todos).toEqual([{ line: 1, tag: "FIXME" }, { line: 1, tag: "TODO" }]);
+    expect(scanText("FIXME then TODO").todos).toEqual([
+      { line: 1, tag: "FIXME" },
+      { line: 1, tag: "TODO" },
+    ]);
   });
   test("CRLF counts lines like LF", () => {
     expect(scanText("a\r\nTODO\r\nb")).toEqual(scanText("a\nTODO\nb"));
@@ -39,7 +56,9 @@ describe("scanText", () => {
 
 describe("isBinary", () => {
   test("PNG header is binary", () => {
-    expect(isBinary(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]))).toBe(true);
+    expect(
+      isBinary(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d])),
+    ).toBe(true);
   });
   test("plain text is not; NUL after 8 KB is ignored", () => {
     expect(isBinary(new TextEncoder().encode("hello"))).toBe(false);

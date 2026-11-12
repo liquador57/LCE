@@ -57,7 +57,11 @@ export function describeError(code: string, message: string, resetAt?: number): 
         resetAt === undefined
           ? "later"
           : // hourCycle "h23" (not hour12: false, which some browsers print as "24:05" just after midnight).
-            new Date(resetAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+            new Date(resetAt).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+              hourCycle: "h23",
+            });
       return `GitHub rate limit reached. Try again after ${when}, or drop a local clone of the repo.`;
     }
     case "network":
@@ -103,7 +107,12 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
   const note = el("p", { className: "link-note", hidden: true });
   const progress = el("p", { className: "progress" });
   progress.setAttribute("aria-live", "polite");
-  const cancel = el("button", { type: "button", className: "cancel-load", textContent: "Cancel", hidden: true });
+  const cancel = el("button", {
+    type: "button",
+    className: "cancel-load",
+    textContent: "Cancel",
+    hidden: true,
+  });
   cancel.addEventListener("click", () => handlers.onCancel());
   const contrast = mountContrastToggle("");
   const errorBox = el("p", { className: "error", hidden: true });

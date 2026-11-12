@@ -117,7 +117,9 @@ export function computeFeatures(
   const labyrinths = new Map<string, Feature>();
 
   // Bosses: rank text files by size, biggest first (ties by path), and cut at 1% / 5% / 10%.
-  const text = outside.filter(isProbablyText).sort((a, b) => b.size - a.size || comparePaths(a.path, b.path));
+  const text = outside
+    .filter(isProbablyText)
+    .sort((a, b) => b.size - a.size || comparePaths(a.path, b.path));
   const n = text.length;
   const cut1 = Math.floor(n * BOSS_SHARES[0]);
   // Small repos still get one boss; the other cut-offs never sit below it.
@@ -158,7 +160,8 @@ export function computeFeatures(
   for (const node of files) {
     const folder = labyrinthFolderOf(node.path, labyrinthNames);
     if (folder === null) continue;
-    const prev = labyrinths.get(folder) as { kind: "labyrinth"; fileCount: number; bytes: number } | undefined;
+    const prev = labyrinths.get(folder) as
+      { kind: "labyrinth"; fileCount: number; bytes: number } | undefined;
     labyrinths.set(folder, {
       kind: "labyrinth",
       fileCount: (prev?.fileCount ?? 0) + 1,
@@ -174,8 +177,16 @@ export function computeFeatures(
 }
 
 /** Repo-wide remarks shown on the entrance room (e.g. why there are no monsters). */
-export function roomNotes(tree: FileTree, labyrinthNames: readonly string[] = DEFAULT_LABYRINTHS): string[] {
-  return hasAnyTest(tree.nodes.filter((n) => n.type === "file"), labyrinthNames) ? [] : ["no tests found"];
+export function roomNotes(
+  tree: FileTree,
+  labyrinthNames: readonly string[] = DEFAULT_LABYRINTHS,
+): string[] {
+  return hasAnyTest(
+    tree.nodes.filter((n) => n.type === "file"),
+    labyrinthNames,
+  )
+    ? []
+    : ["no tests found"];
 }
 
 // ---- explanations ---------------------------------------------------------------------------
