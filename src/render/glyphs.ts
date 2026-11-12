@@ -5,7 +5,8 @@
 import type { Theme } from "./palette";
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type EntityKind = "boss" | "trap" | "monster" | "chest" | "ghost" | "glow" | "lectern" | "labyrinth" | "exit";
+export type EntityKind =
+  "boss" | "trap" | "monster" | "chest" | "ghost" | "glow" | "lectern" | "labyrinth" | "exit";
 
 type Glyph = (c: Ctx2D, t: Theme, x: number, y: number, s: number, tier?: 1 | 2 | 3) => void;
 
@@ -108,7 +109,8 @@ const lectern: Glyph = (c, t, x, y, s) => {
 const labyrinth: Glyph = (c, t, x, y, s) => {
   c.strokeStyle = t.accent;
   line(c, s);
-  for (const m of [0.12, 0.28, 0.44]) c.strokeRect(x + s * m, y + s * m, s * (1 - 2 * m), s * (1 - 2 * m));
+  for (const m of [0.12, 0.28, 0.44])
+    c.strokeRect(x + s * m, y + s * m, s * (1 - 2 * m), s * (1 - 2 * m));
 };
 
 // A chunky arrow pointing down (the way out/up is drawn the same, only the meaning differs).
@@ -125,7 +127,17 @@ const exit: Glyph = (c, t, x, y, s) => {
   c.fill();
 };
 
-export const GLYPHS: Record<EntityKind, Glyph> = { boss, trap, monster, chest, ghost, glow, lectern, labyrinth, exit };
+export const GLYPHS: Record<EntityKind, Glyph> = {
+  boss,
+  trap,
+  monster,
+  chest,
+  ghost,
+  glow,
+  lectern,
+  labyrinth,
+  exit,
+};
 
 /** The player: a filled circle with an outline so it stands out on any floor. */
 export function drawPlayer(c: Ctx2D, t: Theme, x: number, y: number, s: number): void {

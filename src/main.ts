@@ -15,7 +15,8 @@ if (app) {
 
   const home = mountHome(root, {
     onGithub: (input) => void run({ kind: "github", input }),
-    onLocal: (r) => void run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }),
+    onLocal: (r) =>
+      void run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }),
   });
   client.onProgress((stage) => home.setProgress(stage));
 
@@ -30,7 +31,7 @@ if (app) {
       const dungeon = await client.generate(SEED);
       const name = summary.source.kind === "github" ? summary.source.repo : summary.source.name;
       home.destroy();
-      showOverview(root, dungeon, name);
+      showOverview(root, dungeon, name); // disposer unused until levels can switch
     } catch (e) {
       home.setProgress(null);
       home.setBusy(false);
@@ -46,7 +47,8 @@ if (app) {
 }
 
 /** Shows the overview map: one full-viewport canvas, drag to pan, wheel (or +/-) to zoom. */
-function showOverview(root: HTMLElement, dungeon: Dungeon, repoName: string): void {
+/** Returns a disposer that removes every listener it added, stops the loop and frees the renderer. */
+function showOverview(root: HTMLElement, dungeon: Dungeon, repoName: string): () => void {
   const canvas = document.createElement("canvas");
   canvas.className = "map-canvas";
   const back = document.createElement("button");
@@ -62,9 +64,15 @@ function showOverview(root: HTMLElement, dungeon: Dungeon, repoName: string): vo
     const { x, y, w, h } = room.rect;
     const cx = x + Math.floor(w / 2);
     const folder = (room.folders[0] ?? room.id).split("/").pop() ?? room.id;
-    const text = room.kind === "entrance" ? repoName : room.kind === "labyrinth" ? `${folder} (labyrinth)` : folder;
+    const text =
+      room.kind === "entrance"
+        ? repoName
+        : room.kind === "labyrinth"
+          ? `${folder} (labyrinth)`
+          : folder;
     labels.push({ x: cx + 0.5, y, text }); // centered above the room's top wall
-    if (room.kind === "labyrinth") entities.push({ kind: "labyrinth", x: cx, y: y + Math.floor(h / 2) });
+    if (room.kind === "labyrinth")
+      entities.push({ kind: "labyrinth", x: cx, y: y + Math.floor(h / 2) });
   }
 
   const renderer = new Renderer(canvas);
@@ -79,43 +87,60 @@ function showOverview(root: HTMLElement, dungeon: Dungeon, repoName: string): vo
 
   // Drag to pan: pointer capture keeps events coming even if the cursor leaves the canvas.
   let last: { x: number; y: number } | null = null;
-  canvas.addEventListener("pointerdown", (e) => {
+  const onDown = (e: PointerEvent) => {
     last = { x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener("pointermove", (e) => {
+  };
+  const onMove = (e: PointerEvent) => {
     if (!last) return;
     renderer.camera.panBy(e.clientX - last.x, e.clientY - last.y);
     last = { x: e.clientX, y: e.clientY };
     renderer.invalidate();
-  });
+  };
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointermove", onMove);
   const endDrag = () => {
     last = null;
   };
   canvas.addEventListener("pointerup", endDrag);
   canvas.addEventListener("pointercancel", endDrag);
   // Wheel zoom around the cursor. passive:false lets us stop the page itself from scrolling.
-  canvas.addEventListener(
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      const r = canvas.getBoundingClientRect();
-      renderer.camera.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
-      renderer.invalidate();
-    },
-    { passive: false },
-  );
-  window.addEventListener("keydown", (e) => {
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    renderer.camera.zoomAt(
+      e.clientX - r.left,
+      e.clientY - r.top,
+      Math.exp(-(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY) * 0.0015),
+    );
+    renderer.invalidate();
+  };
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  const onKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser zoom shortcuts alone
     const f = e.key === "+" || e.key === "=" ? 1.25 : e.key === "-" ? 0.8 : 0;
     if (f === 0) return;
     renderer.camera.zoomAt(renderer.camera.viewW / 2, renderer.camera.viewH / 2, f);
     renderer.invalidate();
-  });
+  };
+  window.addEventListener("keydown", onKey);
 
   // The render loop: the browser calls us before each repaint; frame() skips work when nothing changed.
+  let raf = 0;
   const loop = () => {
     renderer.frame();
-    requestAnimationFrame(loop);
+    raf = requestAnimationFrame(loop);
   };
-  requestAnimationFrame(loop);
+  raf = requestAnimationFrame(loop);
+
+  return () => {
+    cancelAnimationFrame(raf);
+    window.removeEventListener("keydown", onKey);
+    canvas.removeEventListener("pointerdown", onDown);
+    canvas.removeEventListener("pointermove", onMove);
+    canvas.removeEventListener("pointerup", endDrag);
+    canvas.removeEventListener("pointercancel", endDrag);
+    canvas.removeEventListener("wheel", onWheel);
+    renderer.destroy();
+  };
 }

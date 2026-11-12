@@ -17,6 +17,7 @@
 import { Camera, TILE_PX } from "./camera";
 import { drawPlayer, GLYPHS, type Ctx2D, type EntityKind } from "./glyphs";
 import { THEMES, type Theme } from "./palette";
+import { ChunkCache } from "./chunkCache";
 import { Tile, type TileGrid } from "./raster";
 
 export type Entity = { kind: EntityKind; x: number; y: number; tier?: 1 | 2 | 3 };
@@ -25,7 +26,7 @@ export type Label = { x: number; y: number; text: string };
 
 const CHUNK_TILES = 32;
 const CHUNK_PX = CHUNK_TILES * TILE_PX;
-const MAX_CACHED_CHUNKS = 96; // ~1 MB each; keeps memory bounded when panning over a huge map
+const BASE_CACHED_CHUNKS = 96; // ~1 MB each; the cache also grows to fit every visible chunk (see ChunkCache.trim)
 const LABEL_MIN_ZOOM = 0.75;
 
 type ChunkCanvas = OffscreenCanvas | HTMLCanvasElement;
@@ -47,7 +48,7 @@ export class Renderer {
   private player: { x: number; y: number } | null = null;
   private fog: Uint8Array | null = null;
   private theme: Theme = THEMES.default;
-  private chunks = new Map<number, ChunkCanvas | null>(); // null = chunk is all void
+  private chunks = new ChunkCache<ChunkCanvas>(BASE_CACHED_CHUNKS); // null entries = chunk is all void
   private dirty = true;
   private dpr = 1;
   private observer: ResizeObserver;
@@ -145,8 +146,10 @@ export class Renderer {
     const cy1 = Math.min(Math.ceil(grid.h / CHUNK_TILES) - 1, Math.floor(br.y / CHUNK_TILES));
     ctx.imageSmoothingEnabled = false; // keep tile edges hard when a chunk is scaled
     const span = CHUNK_TILES * camera.scale * this.dpr; // chunk size in device pixels
+    const visible = new Set<number>();
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) {
+        visible.add(cy * 100000 + cx);
         const chunk = this.getChunk(cx, cy);
         if (!chunk) continue;
         // Round both edges (not position + size) so neighbouring chunks meet with no seam or overlap.
@@ -158,6 +161,8 @@ export class Renderer {
         ctx.drawImage(chunk, x0, y0, x1 - x0, y1 - y0);
       }
     }
+    // Trim only after the frame is drawn, so nothing needed this frame is evicted mid-frame.
+    this.chunks.trim(visible);
   }
 
   private getChunk(cx: number, cy: number): ChunkCanvas | null {
@@ -165,10 +170,6 @@ export class Renderer {
     const cached = this.chunks.get(key);
     if (cached !== undefined) return cached;
     const built = this.buildChunk(cx, cy);
-    if (this.chunks.size >= MAX_CACHED_CHUNKS) {
-      const oldest = this.chunks.keys().next().value; // Map keeps insertion order: drop the oldest
-      if (oldest !== undefined) this.chunks.delete(oldest);
-    }
     this.chunks.set(key, built);
     return built;
   }
@@ -188,7 +189,9 @@ export class Renderer {
         if (t === Tile.Void) continue;
         if (!canvas || !c) {
           canvas = makeChunkCanvas();
-          c = canvas.getContext("2d") as Ctx2D;
+          const made = canvas.getContext("2d");
+          if (!made) throw new Error("Canvas 2D is not available");
+          c = made;
         }
         paintTile(c, theme, t, (x - x0) * TILE_PX, (y - y0) * TILE_PX);
       }
@@ -204,7 +207,8 @@ export class Renderer {
     for (const l of this.labels) {
       const p = camera.worldToScreen(l.x, l.y);
       const w = ctx.measureText(l.text).width + 8;
-      if (p.x + w / 2 < 0 || p.x - w / 2 > camera.viewW || p.y < 0 || p.y - 18 > camera.viewH) continue;
+      if (p.x + w / 2 < 0 || p.x - w / 2 > camera.viewW || p.y < 0 || p.y - 18 > camera.viewH)
+        continue;
       ctx.fillStyle = "rgba(0, 0, 0, 0.72)"; // dark backdrop keeps the text readable on any tile
       ctx.fillRect(Math.round(p.x - w / 2), Math.round(p.y - 17), Math.round(w), 16);
       ctx.fillStyle = theme.text;
@@ -233,7 +237,12 @@ export class Renderer {
           const a = camera.worldToScreen(runStart, y);
           const b = camera.worldToScreen(x, y + 1);
           // +1 px overlap hides hairline gaps between rows after rounding.
-          ctx.fillRect(Math.floor(a.x), Math.floor(a.y), Math.ceil(b.x - a.x) + 1, Math.ceil(s) + 1);
+          ctx.fillRect(
+            Math.floor(a.x),
+            Math.floor(a.y),
+            Math.ceil(b.x - a.x) + 1,
+            Math.ceil(s) + 1,
+          );
           runStart = -1;
         }
       }
