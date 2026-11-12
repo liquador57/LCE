@@ -2,6 +2,12 @@
 
 export type Lang = "js" | "py" | "c" | "cpp" | "cs" | "java" | "go" | "rust";
 
+/** What a symbol becomes in a file chamber. */
+export type SymbolKind = "function" | "class" | "section";
+
+/** One outline entry; `line` is 1-based. (Extraction itself arrives in a later task.) */
+export type OutlineSymbol = { kind: SymbolKind; name: string; line: number };
+
 const LANG_BY_EXT: Record<string, Lang> = {
   ts: "js", tsx: "js", js: "js", jsx: "js", mjs: "js", cjs: "js",
   py: "py",
