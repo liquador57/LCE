@@ -16,6 +16,7 @@ import {
   type StepResult,
 } from "./ui/explorer";
 import { buildChamberView, buildInteriorView, buildOverviewView, type SceneView } from "./ui/scenes";
+import { LoadGate } from "./ui/loadGate";
 import { openSearch, type SearchIndex, type SearchOverlay } from "./ui/searchOverlay";
 
 // Temporary fixed seed; a later task adds seed links.
@@ -157,7 +158,8 @@ function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: Dungeon,
   const describe = (level: Level): string =>
     level.kind === "overview" ? `Back on the map of ${repoName}.` : level.kind === "room" ? `Inside ${nameOf(level.roomId)}.` : `Inside ${level.path}.`;
 
-  let loading = false; // true while the worker is producing a level; input is ignored meanwhile
+  // Only one level load runs at a time; input is ignored while it does (see loadGate.ts).
+  const gate = new LoadGate();
   async function enterRoom(roomId: string): Promise<void> {
     const data = await client.roomInterior(roomId);
     descend({ kind: "room", roomId }, buildInteriorView(data.interior));
@@ -177,12 +179,9 @@ function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: Dungeon,
       if (e.type === "select") say(`Selected ${e.path || repoName}`);
       else if (e.type === "openCode") say(`Open ${e.path}:${e.line}`);
       else {
-        loading = true;
-        (e.type === "enterRoom" ? enterRoom(e.roomId) : enterFile(e.path))
-          .catch((err: unknown) => say(`Could not open it: ${err instanceof Error ? err.message : String(err)}`))
-          .finally(() => {
-            loading = false;
-          });
+        gate
+          .run(() => (e.type === "enterRoom" ? enterRoom(e.roomId) : enterFile(e.path)))
+          .catch((err: unknown) => say(`Could not open it: ${err instanceof Error ? err.message : String(err)}`));
         return; // a level change ends this batch
       }
     }
@@ -190,7 +189,7 @@ function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: Dungeon,
 
   /** Feeds one action to the state machine and applies what comes out. */
   function dispatch(action: Action, recenter = true): void {
-    if (loading) return;
+    if (gate.busy) return;
     const result: StepResult = step(state, action, current().lookup);
     adopt(result.state, recenter);
     runEffects(result.effects);
@@ -202,10 +201,12 @@ function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: Dungeon,
   let opening = false;
 
   async function openSearchOverlay(): Promise<void> {
-    if (overlay || opening || loading) return;
+    if (overlay || opening || gate.busy) return;
     opening = true;
     try {
       searchIndex ??= await client.paths();
+      if (gate.busy) return; // a level load started while we waited: do not open over it
+      stopHolding();
       overlay = openSearch(root, searchIndex, (path, isDir) => void jumpTo(path, isDir), () => {
         overlay = null;
         renderer.invalidate();
@@ -222,30 +223,31 @@ function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: Dungeon,
     const folder = isDir ? path : dirname(path);
     const room = dungeon.rooms.find((r) => r.folders.includes(folder));
     if (!room) return say(`No room found for ${path}`);
-    loading = true;
-    try {
-      // Load everything first so a failure leaves the explorer where it was.
-      const interior = room.kind === "labyrinth" ? null : await client.roomInterior(room.id);
-      const chamber = isDir || !interior ? null : await client.fileChamber(path);
-      adopt(step(state, { type: "jump", target: { kind: "overview" } }, current().lookup).state, true);
-      if (!interior) {
-        // A labyrinth cannot be entered: walk to it on the overview and select it.
-        const r = step(state, { type: "click", x: room.rect.x + 1, y: room.rect.y + 1 }, current().lookup);
-        adopt(r.state, true);
-        return runEffects(r.effects);
-      }
-      descend({ kind: "room", roomId: room.id }, buildInteriorView(interior.interior));
-      if (chamber) {
-        descend({ kind: "file", roomId: room.id, path }, buildChamberView(chamber.chamber));
-        say(`Jumped to ${path}`);
-      } else {
-        say(`Jumped to ${path || repoName}`);
-      }
-    } catch (err) {
-      say(`Could not jump there: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      loading = false;
-    }
+    const ran = await gate
+      .run(async () => {
+        // Load everything first so a failure leaves the explorer where it was.
+        const interior = room.kind === "labyrinth" ? null : await client.roomInterior(room.id);
+        const chamber = isDir || !interior ? null : await client.fileChamber(path);
+        adopt(step(state, { type: "jump", target: { kind: "overview" } }, current().lookup).state, true);
+        if (!interior) {
+          // A labyrinth cannot be entered: walk to it on the overview and select it.
+          const r = step(state, { type: "click", x: room.rect.x + 1, y: room.rect.y + 1 }, current().lookup);
+          adopt(r.state, true);
+          return runEffects(r.effects);
+        }
+        descend({ kind: "room", roomId: room.id }, buildInteriorView(interior.interior));
+        if (chamber) {
+          descend({ kind: "file", roomId: room.id, path }, buildChamberView(chamber.chamber));
+          say(`Jumped to ${path}`);
+        } else {
+          say(`Jumped to ${path || repoName}`);
+        }
+      })
+      .catch((err: unknown) => {
+        say(`Could not jump there: ${err instanceof Error ? err.message : String(err)}`);
+        return true;
+      });
+    if (!ran) say("Still loading: try again in a moment.");
   }
 
   // ---- pointer: drag to pan, click to jump, wheel to zoom ------------------------------------
@@ -325,7 +327,7 @@ function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: Dungeon,
 
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
-    if (isTyping(e.target)) return; // the search box handles its own keys
+    if (isTyping(e.target) || e.target instanceof HTMLButtonElement) return; // the search box handles its own keys; buttons keep Enter/Space
     const cmd = keyCommand(e.key);
     if (!cmd) return;
     e.preventDefault(); // no page scroll on arrows, no history-back on Backspace, no quick-find on "/"
