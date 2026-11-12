@@ -2,6 +2,8 @@ name: CI
 on:
   push:
   pull_request:
+  # Lets you start a run (including the Pages deploy) by hand from the Actions tab.
+  workflow_dispatch:
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -17,11 +19,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-  # Publishes the production build to GitHub Pages. Only runs for pushes to main, and only after `check` passed.
-  # One-time setup by the repo owner: Settings -> Pages -> Source: "GitHub Actions".
+  # Publishes the production build to GitHub Pages. Manual only: run the CI workflow from the
+  # Actions tab ("Run workflow" on main). It is not automatic because this repo is private and
+  # GitHub Pages needs a public repo (or a paid plan). Before the first run, enable
+  # Settings -> Pages -> Source: "GitHub Actions".
   deploy:
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read

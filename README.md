@@ -14,7 +14,9 @@ interface; the game-like touches exist to serve that.
 
 ## Try it
 
-- **Hosted:** <https://liquador57.github.io/lce/>
+- **Hosted:** not published yet. The repo is private, and GitHub Pages needs a public repo or a paid
+  plan. When that changes, enable Pages (Source: GitHub Actions) and run the CI workflow by hand from
+  the Actions tab; the site then lives at `https://liquador57.github.io/lce/`.
 - **Locally:**
 
   ```sh
@@ -152,7 +154,7 @@ responses and a fixture repo), the generator (same seed gives identical output, 
 every room reachable, a 100,000-file performance test), signals, outline, link and UI logic. Playwright
 end-to-end tests drive the real app in Chromium: loading, walking, files, fog, links, error states,
 keyboard use, accessibility, and the offline snapshot against the production build. CI runs lint,
-typecheck, unit tests and the build; pushes to `main` also deploy to GitHub Pages.
+typecheck, formatting, unit tests and the build; the GitHub Pages deploy runs only when started by hand.
 
 ## Known limitations
 
@@ -195,9 +197,11 @@ The design is written up in [`docs/spec.md`](docs/spec.md) and the prior-art not
 
 ### Deploying
 
-The CI workflow has a `deploy` job that publishes `dist/` to GitHub Pages on every push to `main`
-once the checks pass. One-time setup: in the repo, *Settings, Pages, Source: GitHub Actions*. The
-build uses a relative base path, so it works under a `https://<user>.github.io/<repo>/` subpath.
+The CI workflow has a `deploy` job that publishes `dist/` to GitHub Pages. It is manual: open the
+Actions tab, pick **CI**, and use **Run workflow** on `main`; it deploys once the checks pass.
+One-time setup: in the repo, *Settings, Pages, Source: GitHub Actions* (GitHub Pages needs a public
+repo or a paid plan). The build uses a relative base path, so it works under a
+`https://<user>.github.io/<repo>/` subpath. Any other static host works too: serve the `dist/` folder.
 
 ## Credits
 
