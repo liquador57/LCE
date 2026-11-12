@@ -67,3 +67,30 @@ test("a link with layout=down opens in the top-down layout", async ({ page }) =>
   await expect(radio(page, "Direct ↓")).toHaveAttribute("aria-checked", "true");
   expect(await hash(page)).toContain("layout=down");
 });
+
+test("switching from an old (v1) link writes the current generator version", async ({ page }) => {
+  await loadFixture(page, "#src=local&seed=amber-3&fog=0&gv=1");
+  await page.keyboard.press("v");
+  await expect.poll(() => hash(page)).toContain("layout=down");
+  expect(await hash(page)).toContain("gv=2");
+});
+
+test("quick double switch: the checked button always matches the map in the link", async ({
+  page,
+}) => {
+  await loadFixture(page);
+  await radio(page, "Procedural").focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight"); // may arrive while the first switch is still busy
+  await page.waitForTimeout(500);
+  const h = await hash(page);
+  const expected = h.includes("layout=right")
+    ? "Direct →"
+    : h.includes("layout=down")
+      ? "Direct ↓"
+      : "Procedural";
+  await expect(radio(page, expected)).toHaveAttribute("aria-checked", "true");
+  await expect(
+    page.getByRole("radiogroup", { name: "Layout" }).locator('[aria-checked="true"]'),
+  ).toHaveCount(1);
+});
