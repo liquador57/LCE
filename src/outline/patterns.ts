@@ -36,7 +36,7 @@ const RULES: Record<Lang, Rules> = {
 
 // A complete char literal such as 'a', '\n', '\u{1F600}'. Anything else (a Rust lifetime
 // like 'a, a C++ digit separator) is left alone instead of swallowing code.
-const CHAR_LITERAL = /'(?:\\[^'\n]+|[^'\\\n])'/y;
+const CHAR_LITERAL = /'(?:\\.[^'\n]*|[^'\\\n])'/y;
 const RUST_RAW_OPEN = /r(#*)"/y;
 const isIdentChar = (ch: string | undefined): boolean => ch !== undefined && /[\w$]/.test(ch);
 
@@ -158,14 +158,23 @@ const STATEMENT_PREFIX = /\b(?:return|else|new|throw|case|delete|await|yield|got
 /** The cleaned file: whole text, its lines, and the offset where each line starts. */
 type Source = { text: string; lines: string[]; starts: number[] };
 
-/** Index of the `)` matching the `(` at `open`, searching at most 4000 characters, or -1. */
+/**
+ * Index of the `)` matching the `(` at `open`, or -1. Gives up after 500 characters, at a `;`,
+ * or at 8 levels of nesting: real signatures are shorter and shallower, and the limits stop
+ * hostile files (200k unclosed `(`) from costing seconds.
+ */
 function closeParen(text: string, open: number): number {
   let depth = 0;
-  const limit = Math.min(text.length, open + 4000);
+  const limit = Math.min(text.length, open + 500);
   for (let i = open; i < limit; i++) {
     const ch = text.charCodeAt(i);
-    if (ch === 40) depth++; // (
-    else if (ch === 41 && --depth === 0) return i; // )
+    if (ch === 40) {
+      if (++depth > 8) return -1; // (
+    } else if (ch === 41) {
+      if (--depth === 0) return i; // )
+    } else if (ch === 59) {
+      return -1; // ; ends a statement
+    }
   }
   return -1;
 }
@@ -187,7 +196,7 @@ function eachLine(src: Source, visit: (line: string, no: number, start: number) 
 }
 
 // ---- JS / TS ----
-const JS_FUNCTION = /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/;
+const JS_FUNCTION = /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:async\s+)?function\b\s*\*?\s*([A-Za-z_$][\w$]*)/;
 const JS_CLASS = /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/;
 const JS_ARROW =
   /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:function\b|(?:<[^>]*>\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*(?::[^=]*)?=>)/;

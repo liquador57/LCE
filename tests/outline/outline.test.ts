@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { extractSymbols, langFromExt, type OutlineSymbol } from "../../src/outline/outline";
+import { blankNonCode } from "../../src/outline/patterns";
 import ts from "../fixtures/outline/sample.ts?raw";
 import py from "../fixtures/outline/sample.py?raw";
 import c from "../fixtures/outline/sample.c?raw";
@@ -130,5 +131,44 @@ describe("performance", () => {
     const ms = performance.now() - t0;
     expect(syms.length).toBeGreaterThan(1000);
     expect(ms).toBeLessThan(200);
+  });
+});
+
+describe("robustness", () => {
+  test("'function' must be a whole word", () => {
+    const src = "functions.push(x);\nfunctionName(1);\nfunction real() {}\n";
+    expect(run(src, "js")).toEqual(["f real@3"]);
+  });
+  test("CRLF source with a multi-line block comment keeps exact line numbers", () => {
+    const src = "/* one\r\n two\r\n three */\r\nfunction a() {\r\n}\r\n// x\r\nfunction b() {\r\n}\r\n";
+    expect(run(src, "js")).toEqual(["f a@4", "f b@7"]);
+  });
+  test.each([
+    ["block comment", "js", "function a() {}\n/* function b() {\n", ["f a@1"]],
+    ["backtick template", "js", "function a() {}\nconst t = `function b() {\n", ["f a@1"]],
+    ["python triple quote", "py", "def a():\n    pass\ns = '''def b():\n", ["f a@1"]],
+    ["rust raw string", "rs", "fn a() {}\nlet r = r#\"fn b() {\n", ["f a@1"]],
+    ["lone quote", "js", "function a() {}\nconst s = '", ["f a@1"]],
+  ] as const)("unterminated %s at EOF does not throw", (_n, ext, src, expected) => {
+    expect(run(src, ext)).toEqual(expected);
+    // Blanking preserves length, which is what keeps line numbers exact.
+    const lang = langFromExt(ext) as NonNullable<ReturnType<typeof langFromExt>>;
+    expect(blankNonCode(src, lang)).toHaveLength(src.length);
+  });
+  test("a 5,000-character minified line is skipped quickly", () => {
+    const src = "function a() {}\n" + "x=function(){return 1};".repeat(250) + "\nfunction b() {}\n";
+    const t0 = performance.now();
+    expect(run(src, "js")).toEqual(["f a@1", "f b@3"]);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+  test("200k lines of an unclosed '(' finish quickly", () => {
+    const src = "  a(\n".repeat(200_000);
+    const t0 = performance.now();
+    expect(extractSymbols(src, "js", "js")).toEqual([]);
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+  test("escaped quote char literal is blanked", () => {
+    expect(run("char c = '\\'';\nvoid f() {}\n", "cs")).toEqual(["f f@2"]);
+    expect(blankNonCode("x = '\\'' + y", "c")).toBe("x = '  ' + y");
   });
 });
