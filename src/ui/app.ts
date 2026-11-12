@@ -31,6 +31,9 @@ import { openHelp, type HelpOverlay } from "./helpOverlay";
 import { openSearch, type SearchIndex, type SearchOverlay } from "./searchOverlay";
 import { currentTheme, onThemeChange } from "./theme";
 
+/** Shown in the code view for a file whose text a snapshot does not carry. */
+export const NOT_INCLUDED_MESSAGE = "File contents were not included in this snapshot.";
+
 /** Holding a movement key walks this many tiles per second. */
 const STEPS_PER_SECOND = 12;
 /** A key must be held this long before it starts repeating, so a quick tap is exactly one step. */
@@ -69,7 +72,7 @@ export type ExplorerApi = {
 type ViewData =
   | { kind: "overview" }
   | { kind: "room"; interior: RoomInterior }
-  | { kind: "file"; chamber: FileChamber; text: string; binary: boolean };
+  | { kind: "file"; chamber: FileChamber; text: string; binary: boolean; unavailable: boolean };
 
 /**
  * The walkable dungeon: one full-viewport canvas plus the panels around it (panels.ts).
@@ -220,6 +223,7 @@ export function showExplorer(
         return target ? [target, fileRows(path)] : null;
       });
       if (data.binary) panels.showCodeMessage(data.chamber.path, "Binary file — no preview.");
+      else if (data.unavailable) panels.showCodeMessage(data.chamber.path, NOT_INCLUDED_MESSAGE);
       else panels.showCode(data.chamber.path, data.text);
     }
     panels.setA11yList(items);
@@ -368,8 +372,9 @@ export function showExplorer(
       chamber: data.chamber,
       text: data.text,
       binary: data.binary === true,
+      unavailable: data.unavailable === true,
     });
-    say(data.binary ? `${path} is a binary file: nothing to read.` : arrival());
+    say(data.binary ? `${path} is a binary file: nothing to read.` : data.unavailable ? NOT_INCLUDED_MESSAGE : arrival());
   }
 
   /** Runs a level load through the gate; failures go to the status line. */
@@ -426,6 +431,7 @@ export function showExplorer(
       return;
     }
     if (data.binary) panels.showCodeMessage(path, "Binary file — no preview.");
+    else if (data.unavailable) panels.showCodeMessage(path, NOT_INCLUDED_MESSAGE);
     else panels.showCode(path, data.text, line);
     say(`Open ${path}:${line}`);
   }
@@ -514,6 +520,7 @@ export function showExplorer(
             chamber: chamber.chamber,
             text: chamber.text,
             binary: chamber.binary === true,
+            unavailable: chamber.unavailable === true,
           });
           say(`Jumped to ${path}`);
         } else {

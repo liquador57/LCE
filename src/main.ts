@@ -10,7 +10,15 @@ import { showExplorer, type ExplorerApi } from "./ui/app";
 import { explorationKey } from "./ui/fog";
 import { ScanFlow } from "./ui/scanFlow";
 import { mountScanUi } from "./ui/scanUi";
-import { OLD_GENERATOR_NOTICE, TRUNCATED_NOTICE, showNotice } from "./ui/share";
+import { OLD_GENERATOR_NOTICE, OLD_SNAPSHOT_NOTICE, TRUNCATED_NOTICE, showNotice } from "./ui/share";
+import {
+  SNAPSHOT_ELEMENT_ID,
+  buildSnapshotData,
+  buildSnapshotFromRunningApp,
+  downloadHtml,
+  parseSnapshotData,
+  snapshotFilename,
+} from "./ui/snapshot";
 import { initTheme } from "./ui/theme";
 import { WORKER_FAILED_MESSAGE, WorkerClient, WorkerError, type LoadSource } from "./worker/client";
 import type { FeaturesData } from "./worker/protocol";
@@ -85,23 +93,49 @@ if (app) {
   let scanFlow: ScanFlow | null = null;
   let explorerApi: ExplorerApi | null = null;
   let busy = false;
+  /** True when this page is a snapshot file: no network, no link in the address bar, no Share button. */
+  let snapshotMode = false;
+
+  /** Builds the snapshot file for what is on screen and starts its download. */
+  async function exportSnapshot(includeText: boolean): Promise<{ filename: string; capped: boolean }> {
+    const l = loaded;
+    if (!l) throw new Error("Nothing is loaded.");
+    const source = await client.exportSnapshot(includeText, l.settings.lab);
+    const data = buildSnapshotData({
+      tree: source.tree,
+      seed: l.settings.seed,
+      options: genOptions(l.settings),
+      scan: source.scan,
+      fog: l.settings.fog,
+      texts: source.texts, // null unless the user ticked the box
+    });
+    const html = await buildSnapshotFromRunningApp(data);
+    const filename = snapshotFilename(l.name, l.settings.seed);
+    downloadHtml(filename, html);
+    return { filename, capped: source.capped };
+  }
 
   /** Shows the explorer for `dungeon` and writes the matching link to the address bar. */
   function show(dungeon: Awaited<ReturnType<WorkerClient["generate"]>>, l: NonNullable<typeof loaded>): void {
     disposeExplorer?.();
     // replaceState, never pushState: "Back" must leave the app, not step through every reroll.
-    history.replaceState(null, "", encodeLink(linkStateOf(l.source, l.settings)));
+    // (A snapshot file keeps its address bar as it is.)
+    if (!snapshotMode) history.replaceState(null, "", encodeLink(linkStateOf(l.source, l.settings)));
     disposeExplorer = showExplorer(root, client, dungeon, l.name, l.signals, {
       seed: l.settings.seed,
       shareUrl: () => (l.source.kind === "github" ? location.href : null), // a local folder cannot be put in a link
       onSeed: (seed) => void reseed(seed),
+      sourceKind: l.source.kind,
+      exportEnabled: import.meta.env.PROD, // the single-file bundle exists only in the built app
+      exportSnapshot,
+      isSnapshot: snapshotMode,
     }, {
       key: explorationKey(l.source, l.settings.seed), // progress is kept per repo (commit) and seed
       enabled: l.settings.fog,
       onToggle: (fog) => {
         if (!loaded) return;
         loaded = { ...loaded, settings: { ...loaded.settings, fog } };
-        history.replaceState(null, "", encodeLink(linkStateOf(loaded.source, loaded.settings)));
+        if (!snapshotMode) history.replaceState(null, "", encodeLink(linkStateOf(loaded.source, loaded.settings)));
       },
     }, (api) => {
       // (Re)mount the scan chip / banner in the new explorer; the running scan carries on.
@@ -170,8 +204,42 @@ if (app) {
     }
   }
 
-  // ---- startup: what the hash asks for ---------------------------------------------------------
-  if (plan.kind === "error") {
+  /** Opens the snapshot embedded in this page: everything comes from it, nothing from the network. */
+  async function bootSnapshot(json: string): Promise<void> {
+    const snap = parseSnapshotData(json);
+    if ("error" in snap) {
+      home.showError("bad_input", snap.error);
+      return;
+    }
+    busy = true;
+    home.setBusy(true, false);
+    try {
+      const summary = await client.loadSnapshot(snap);
+      const settings: Settings = { seed: snap.seed, fog: snap.fog, gv: snap.generatorVersion };
+      if (snap.options.maxRooms !== undefined) settings.rooms = snap.options.maxRooms;
+      if (snap.options.labyrinthNames !== undefined) settings.lab = [...snap.options.labyrinthNames];
+      const dungeon = await client.generate(settings.seed, genOptions(settings));
+      const signals = await client.features(Date.now(), settings.lab).catch(() => ({ features: {}, notes: [] }));
+      home.destroy();
+      snapshotMode = true;
+      loaded = { name: snap.rootName, source: summary.source, signals, settings };
+      show(dungeon, loaded); // no scan flow: the saved scan results are already in the worker
+      if (summary.truncated) showNotice(root, TRUNCATED_NOTICE);
+      if (snap.generatorVersion !== GENERATOR_VERSION) showNotice(root, OLD_SNAPSHOT_NOTICE);
+    } catch (e) {
+      home.setProgress(null);
+      home.setBusy(false);
+      home.showError("internal", e instanceof Error ? e.message : String(e));
+    } finally {
+      busy = false;
+    }
+  }
+
+  // ---- startup: a snapshot file carries its own data; otherwise the hash says what to open ------
+  const snapshotEl = document.getElementById(SNAPSHOT_ELEMENT_ID);
+  if (snapshotEl) {
+    void bootSnapshot(snapshotEl.textContent ?? "");
+  } else if (plan.kind === "error") {
     home.showError("bad_input", plan.message);
   } else if (plan.kind === "local") {
     home.setNote(LOCAL_LINK_NOTE);

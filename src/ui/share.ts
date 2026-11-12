@@ -9,7 +9,15 @@ export const OLD_GENERATOR_NOTICE = "This link was made with an older generator;
 /** Shown instead of a link when the source is a local folder. */
 export const LOCAL_SHARE_TEXT =
   "Local folders can't be shared by link — the folder never leaves your browser. Use Export snapshot instead.";
+/** Shown when a snapshot was made with another generator version. */
+export const OLD_SNAPSHOT_NOTICE = "This snapshot was made with an older generator; the map may differ.";
 export const LINK_COPIED = "Link copied";
+/** The export dialog's checkbox label (spec section 8: opting in is explicit, because the file then holds the code). */
+export const EXPORT_TEXT_LABEL = "Include file contents (larger file; anyone you send it to can read the code)";
+export const EXPORT_GITHUB_NOTE = "Only files you have already opened in this session can be included.";
+export const EXPORT_CAPPED_NOTE = "The 50 MB limit was reached, so the contents of some files were left out.";
+/** Tooltip of the disabled export button in the dev server (the single-file bundle exists only in the built app). */
+export const EXPORT_DEV_TITLE = "Available in the built app";
 const MAX_SEED_LENGTH = 200; // same limit decodeLink enforces, so a typed seed always fits in a link
 
 export type LinkTools = {
@@ -21,6 +29,14 @@ export type LinkTools = {
   onSeed(seed: string): void;
   /** Status-line / screen-reader message. */
   say(text: string): void;
+  /** What kind of source is on screen (the export dialog words its notes differently for GitHub). */
+  sourceKind?: "local" | "github";
+  /** Whether "Export snapshot" can work here (false on the dev server). */
+  exportEnabled?: boolean;
+  /** Builds and downloads the snapshot file; resolves with its name and whether the size cap cut file contents. */
+  exportSnapshot?(includeText: boolean): Promise<{ filename: string; capped: boolean }>;
+  /** True when this page IS a snapshot: the Share button gives way to a "Snapshot" badge. */
+  isSnapshot?: boolean;
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -80,10 +96,11 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
       nodes.push(urlBox);
     }
     if (extra.exportButton) {
-      // The export task replaces this placeholder with the real button.
-      const b = el("button", "tool-btn", "Export snapshot (coming soon)");
-      b.type = "button";
-      b.disabled = true;
+      const b = button("tool-btn", "Export snapshot…", openExportDialog);
+      if (!tools.exportEnabled) {
+        b.disabled = true;
+        b.title = EXPORT_DEV_TITLE;
+      }
       nodes.push(b);
     }
     nodes.push(button("tool-btn", "Close", hide));
@@ -91,6 +108,39 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
     popover.hidden = false;
     urlBox?.select();
   };
+
+  /** The export dialog (inside the popover): one checkbox, then Export. */
+  function openExportDialog(): void {
+    const box = el("input");
+    box.type = "checkbox"; // unchecked: file contents stay out unless the user opts in
+    const label = el("label", "export-option");
+    label.append(box, el("span", undefined, EXPORT_TEXT_LABEL));
+    const status = el("p", "share-message");
+    status.setAttribute("role", "status");
+    const exportBtn = button("tool-btn", "Export", () => {
+      exportBtn.disabled = true;
+      box.disabled = true;
+      status.textContent = "Building the snapshot…";
+      const running = tools.exportSnapshot?.(box.checked);
+      if (!running) return;
+      running.then(
+        ({ filename, capped }) => {
+          status.textContent = `Saved ${filename}.${capped ? " " + EXPORT_CAPPED_NOTE : ""}`;
+          tools.say(`Snapshot exported as ${filename}`);
+        },
+        (e: unknown) => {
+          status.textContent = `Could not export the snapshot: ${e instanceof Error ? e.message : String(e)}`;
+          exportBtn.disabled = false;
+          box.disabled = false;
+        },
+      );
+    });
+    const nodes: Node[] = [el("p", "share-message", "Export a snapshot: one .html file that opens offline."), label];
+    if (tools.sourceKind === "github") nodes.push(el("p", "share-message", EXPORT_GITHUB_NOTE));
+    nodes.push(status, exportBtn, button("tool-btn", "Close", hide));
+    popover.replaceChildren(...nodes);
+    box.focus();
+  }
 
   const share = button("tool-btn", "Share", () => {
     if (!popover.hidden) return hide();
@@ -102,15 +152,15 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
     }
     const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
     if (!clipboard) {
-      open("Copy this link:", { url }); // no clipboard API (insecure page, old browser): the user copies by hand
+      open("Copy this link:", { url, exportButton: true }); // no clipboard API (insecure page, old browser): the user copies by hand
       return;
     }
     clipboard.writeText(url).then(
       () => {
-        open(LINK_COPIED, { url });
+        open(LINK_COPIED, { url, exportButton: true });
         tools.say(LINK_COPIED);
       },
-      () => open("Copy this link:", { url }), // permission denied: same manual fallback
+      () => open("Copy this link:", { url, exportButton: true }), // permission denied: same manual fallback
     );
   });
   share.setAttribute("aria-haspopup", "true");
@@ -123,6 +173,13 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
 
   const shareWrap = el("div", "share-wrap");
   shareWrap.append(share, popover);
+  // A snapshot is already the shareable file: it shows a badge instead (rerolling the seed still works offline).
+  if (tools.isSnapshot) {
+    const badge = el("span", "snapshot-badge", "Snapshot");
+    badge.title = "Opened from a snapshot file: no network is used.";
+    toolbar.prepend(seedLabel, reroll, badge);
+    return;
+  }
   toolbar.prepend(seedLabel, reroll, shareWrap);
 }
 

@@ -1,6 +1,9 @@
 // Main-thread side of the worker: wraps postMessage/onmessage in promises.
 // Each call gets a fresh numeric id; the worker echoes it so replies find their promise.
 
+// `?worker&inline`: Vite puts the worker's code inside the main bundle and starts it from a blob: URL.
+// That is what lets a snapshot be ONE html file that still has a worker.
+import LceWorker from "./worker?worker&inline";
 import type { Dungeon } from "../core/types";
 import type { GenOptions } from "../generator/generate";
 import type { ScanResults } from "../scanner/contentScan";
@@ -17,7 +20,9 @@ import type {
   RoomInteriorData,
   ScanPlanData,
   ScanSummary,
+  SnapshotSourceData,
 } from "./protocol";
+import type { Snapshot } from "../ui/snapshot";
 
 /** A failed worker request. `code` is what the UI switches on (e.g. "not_found"). */
 export class WorkerError extends Error {
@@ -67,8 +72,7 @@ export class WorkerClient {
   private dead = false;
 
   constructor(worker?: WorkerLike) {
-    // Vite recognizes this exact `new Worker(new URL(...))` shape and bundles worker.ts.
-    this.worker = worker ?? new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    this.worker = worker ?? new LceWorker();
     this.worker.onmessage = (e: MessageEvent): void => this.onMessage(e.data as Res);
     this.worker.onerror = (): void => this.fail();
     this.worker.onmessageerror = (): void => this.fail();
@@ -150,6 +154,20 @@ export class WorkerClient {
   /** Aborts the latest load (a GitHub fetch in flight); its promise rejects with code "cancelled". */
   cancelLoad(): void {
     if (this.loadId !== null) this.sendCancel(this.loadId);
+  }
+
+  /** Opens a parsed snapshot instead of a folder or repo: everything afterwards is answered from the snapshot alone. */
+  loadSnapshot(data: Snapshot): Promise<LoadSummary> {
+    const { id, promise } = this.call<LoadSummary>({ type: "loadSnapshot", data });
+    this.loadId = id;
+    return promise;
+  }
+
+  /** The loaded tree and scan results (plus file texts when `includeText`) for building a snapshot file. */
+  exportSnapshot(includeText: boolean, labyrinthNames?: readonly string[]): Promise<SnapshotSourceData> {
+    return this.call<SnapshotSourceData>(
+      labyrinthNames ? { type: "exportSnapshot", includeText, labyrinthNames } : { type: "exportSnapshot", includeText },
+    ).promise;
   }
 
   generate(seed: string, options?: Partial<GenOptions>): Promise<Dungeon> {

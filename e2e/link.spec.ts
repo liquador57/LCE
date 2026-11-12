@@ -32,7 +32,7 @@ test("a local link asks for the folder, then uses the link's seed and writes it 
   // Share on a local folder explains instead of copying.
   await page.getByRole("button", { name: "Share" }).click();
   await expect(page.locator(".share-popover")).toContainText("Local folders can't be shared by link");
-  await expect(page.getByRole("button", { name: "Export snapshot (coming soon)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Export snapshot…" })).toBeDisabled();
 
   // Typing a seed and pressing Enter regenerates in place and updates the URL without adding history.
   const historyLength = await page.evaluate(() => history.length);

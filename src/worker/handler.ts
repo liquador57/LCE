@@ -19,6 +19,7 @@ import {
 } from "../scanner/contentScan";
 import { extractSymbols, langFromExt } from "../outline/outline";
 import { comparePaths } from "../core/paths";
+import { isInLabyrinth } from "../core/labyrinths";
 import { computeFeatures, roomNotes } from "../signals/signals";
 import type {
   FeaturesData,
@@ -30,7 +31,11 @@ import type {
   RoomInteriorData,
   ScanPlanData,
   ScanSummary,
+  SnapshotSourceData,
 } from "./protocol";
+
+/** Snapshot export: most bytes of file text put into one file. */
+export const SNAPSHOT_TEXT_CAP_BYTES = 50 * 1024 * 1024;
 
 /** Most file texts kept in memory at once (least recently used are dropped). */
 export const TEXT_CACHE_LIMIT = 50;
@@ -55,6 +60,10 @@ export type WorkerState = {
   textCache: Map<string, string>;
   /** Abort handles for requests that can be cancelled, keyed by request id. */
   inflight: Map<number, AbortController>;
+  /** True while a snapshot is loaded: nothing may be read from a folder or fetched from the network. */
+  offline: boolean;
+  /** Snapshot only: the file texts that were embedded (all of them, not an LRU). */
+  embedded: Map<string, string>;
 };
 
 export type Ctx = {
@@ -73,6 +82,8 @@ export function createState(): WorkerState {
     scan: {},
     textCache: new Map(),
     inflight: new Map(),
+    offline: false,
+    embedded: new Map(),
   };
 }
 
@@ -112,6 +123,8 @@ function setSource(state: WorkerState, tree: FileTree, localFiles: LocalFiles | 
   state.dungeon = null;
   state.scan = {};
   state.textCache.clear();
+  state.offline = false;
+  state.embedded = new Map();
   const folderCount = tree.nodes.filter((n) => n.type === "dir").length;
   return { fileCount: state.nodes.size, folderCount, truncated: tree.truncated, source: tree.source };
 }
@@ -162,11 +175,20 @@ async function loadGithub(id: number, input: string, ctx: Ctx): Promise<LoadSumm
   return setSource(ctx.state, tree, null);
 }
 
-async function readText(id: number, path: string, ctx: Ctx): Promise<{ text: string; binary: boolean }> {
+async function readText(
+  id: number,
+  path: string,
+  ctx: Ctx,
+): Promise<{ text: string; binary: boolean; unavailable?: boolean }> {
   const { state } = ctx;
   const node = state.nodes.get(path);
   if (!node || !state.tree) throw new HandlerError("not_found", `No such file: ${path}`);
   if (BINARY_EXTS.has(node.ext)) return { text: "", binary: true };
+  if (state.offline) {
+    // A snapshot has only what was embedded; there is nowhere else to read from.
+    const embedded = state.embedded.get(path);
+    return embedded === undefined ? { text: "", binary: false, unavailable: true } : { text: embedded, binary: false };
+  }
 
   const cached = cacheGet(state, path);
   if (cached !== undefined) return { text: cached, binary: false };
@@ -199,6 +221,7 @@ function scanTargets(tree: FileTree, req: ScanReq): string[] {
 
 function scanPlan(state: WorkerState, req: ScanReq): ScanPlanData {
   if (!state.tree) throw new HandlerError("no_source", "Load a repository or folder first.");
+  if (state.offline) return { count: 0, bytes: 0 }; // a snapshot has nothing to read
   const sizes = new Map(state.tree.nodes.map((n) => [n.path, n.size]));
   const targets = scanTargets(state.tree, req);
   return { count: targets.length, bytes: targets.reduce((sum, p) => sum + (sizes.get(p) ?? 0), 0) };
@@ -217,6 +240,7 @@ async function runScan(req: Extract<Req, { type: "scan" }>, ctx: Ctx): Promise<S
   const { state } = ctx;
   const tree = state.tree;
   if (!tree) throw new HandlerError("no_source", "Load a repository or folder first.");
+  if (state.offline) return { scanned: 0, skipped: 0, failed: 0 }; // a snapshot keeps the results it was saved with
   const targets = scanTargets(tree, req);
   const total = targets.length;
   const ac = new AbortController();
@@ -308,6 +332,48 @@ async function runScan(req: Extract<Req, { type: "scan" }>, ctx: Ctx): Promise<S
   return summary;
 }
 
+/** Reads a local file's text unless it looks binary (NUL byte in the first 8 KB). */
+async function readLocalText(file: File): Promise<string | null> {
+  const head = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
+  return isBinary(head) ? null : file.text();
+}
+
+/**
+ * Gathers what a snapshot needs. File contents only on request: local folders read their text files
+ * (<= 2 MB, not inside labyrinths, <= maxBytes in total); GitHub repos hand over what is already cached.
+ */
+async function exportSnapshot(req: Extract<Req, { type: "exportSnapshot" }>, state: WorkerState): Promise<SnapshotSourceData> {
+  const tree = state.tree;
+  if (!tree) throw new HandlerError("no_source", "Load a repository or folder first.");
+  const base = { tree, scan: { ...state.scan } };
+  if (!req.includeText) return { ...base, texts: null, capped: false };
+
+  const entries: [string, string][] = [];
+  let capped = false;
+  if (tree.source.kind === "github") {
+    for (const [path, text] of state.textCache) entries.push([path, text]);
+  } else {
+    const limit = req.maxBytes ?? SNAPSHOT_TEXT_CAP_BYTES;
+    let total = 0;
+    for (const node of tree.nodes) {
+      if (node.type !== "file" || BINARY_EXTS.has(node.ext) || node.size > LOCAL_MAX_FILE_BYTES) continue;
+      if (isInLabyrinth(node.path, req.labyrinthNames)) continue; // sealed rooms are never opened, so their text is never shown
+      const file = state.localFiles?.get(node.path);
+      if (!file) continue;
+      if (total + node.size > limit) {
+        capped = true;
+        break;
+      }
+      const text = await readLocalText(file);
+      if (text === null) continue;
+      total += node.size;
+      entries.push([node.path, text]);
+    }
+  }
+  // fromEntries makes plain own properties, so even a file named "__proto__" is safe.
+  return { ...base, texts: Object.fromEntries(entries), capped };
+}
+
 async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
   const { state } = ctx;
   switch (req.type) {
@@ -344,8 +410,19 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
     }
 
     case "fileChamber": {
-      const { text, binary } = await readText(req.id, req.path, ctx);
+      const { text, binary, unavailable } = await readText(req.id, req.path, ctx);
       const seed = state.dungeon?.seed ?? "";
+      if (unavailable) {
+        // Snapshot without file contents: the saved scan still gives the line count and the TODO traps.
+        const scan = state.scan[req.path] ?? { lines: 0, todos: [] };
+        const data: FileChamberData = {
+          chamber: generateFileChamber(req.path, scan.lines, [], scan.todos, seed),
+          text: "",
+          scan,
+          unavailable: true,
+        };
+        return data;
+      }
       if (binary) {
         const data: FileChamberData = {
           chamber: generateFileChamber(req.path, 0, [], [], seed),
@@ -392,6 +469,17 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
 
     case "scanPlan":
       return scanPlan(state, req);
+
+    case "exportSnapshot":
+      return exportSnapshot(req, state);
+
+    case "loadSnapshot": {
+      const summary = setSource(state, req.data.tree, null);
+      state.scan = { ...req.data.scan };
+      state.offline = true;
+      state.embedded = new Map(Object.entries(req.data.texts ?? {}));
+      return summary;
+    }
 
     case "cancel":
       state.inflight.get(req.target)?.abort();

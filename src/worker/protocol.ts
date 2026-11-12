@@ -2,11 +2,12 @@
 // Every request carries a numeric `id`; every response echoes it, so the client can
 // match answers to questions even when several are in flight.
 
-import type { Dungeon, FileNode, RawEntry } from "../core/types";
+import type { Dungeon, FileNode, FileTree, RawEntry } from "../core/types";
 import type { GenOptions } from "../generator/generate";
 import type { FileChamber, RoomInterior } from "../generator/interior";
 import type { Feature } from "../signals/signals";
 import type { FileScan, ScanResults } from "../scanner/contentScan";
+import type { Snapshot } from "../ui/snapshot";
 
 export type Req = { id: number } & (
   | { type: "loadGithub"; input: string }
@@ -26,6 +27,12 @@ export type Req = { id: number } & (
   | { type: "scan"; maxFiles: number; maxBytes: number; labyrinthNames?: readonly string[] }
   // What `scan` with the same arguments would read (for the "Scan up to N files?" prompt).
   | { type: "scanPlan"; maxFiles: number; maxBytes: number; labyrinthNames?: readonly string[] }
+  // Snapshot export: the loaded tree, the scan results so far and (when `includeText`) file contents.
+  // Local sources read the text files (up to 2 MB each, labyrinth contents skipped) until `maxBytes` (default 50 MB);
+  // GitHub sources include only the files already fetched this session.
+  | { type: "exportSnapshot"; includeText: boolean; labyrinthNames?: readonly string[]; maxBytes?: number }
+  // Replaces the loaded source with a parsed snapshot. From then on the worker never reads files or the network.
+  | { type: "loadSnapshot"; data: Snapshot }
   // Aborts the in-flight request whose id is `target`.
   | { type: "cancel"; target: number }
 );
@@ -56,9 +63,18 @@ export type FileChamberData = {
   scan: FileScan;
   /** True when the file is binary: no text, no chests or traps. */
   binary?: boolean;
+  /** True in a snapshot made without file contents: no text and no chests; lines and traps come from the saved scan. */
+  unavailable?: boolean;
 };
 /** Features keyed by file path (labyrinths: by folder path), plus repo-wide notes such as "no tests found". */
 export type FeaturesData = { features: Record<string, Feature[]>; notes: string[] };
+/** Reply to `exportSnapshot`. `capped` = the size cap stopped the text reading early. */
+export type SnapshotSourceData = {
+  tree: FileTree;
+  scan: ScanResults;
+  texts: Record<string, string> | null;
+  capped: boolean;
+};
 /** Reply to `scanPlan`: how many files and bytes the scan would read. */
 export type ScanPlanData = { count: number; bytes: number };
 /** Final reply to `scan`: files read and scanned / skipped as binary / that could not be read. */

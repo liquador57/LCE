@@ -24,6 +24,12 @@ function productionCsp(): Plugin {
 export default defineConfig({
   // Relative base so the build works under GitHub Pages subpaths.
   base: "./",
-  worker: { format: "es" },
+  // A classic (iife) worker: a snapshot opened from disk (file://) can start a classic blob: worker but not a module one.
+  worker: { format: "iife" },
   plugins: [productionCsp()],
+  build: {
+    // The snapshot export inlines the app's one script and one stylesheet into a single .html file,
+    // so the build must never split off extra chunks.
+    rolldownOptions: { output: { codeSplitting: false } },
+  },
 });
