@@ -16,6 +16,9 @@ export const PRIVACY_LINE = "Your folder is read in this browser and never uploa
 export const LOCAL_LINK_NOTE = "Drop the folder this link was made from.";
 const NOT_A_FOLDER = "Drop a folder (not individual files).";
 
+/** Progress line while a local folder is being read (this can take a while for big folders). */
+export const readingText = (found: number): string => `Reading folder… ${found} files`;
+
 export type HomeHandlers = {
   onGithub(input: string): void;
   onLocal(result: LocalResultWithRoot): void;
@@ -45,7 +48,10 @@ const PROGRESS_TEXT: Record<ProgressStage, string> = {
 export function describeError(code: string, message: string, resetAt?: number): string {
   switch (code) {
     case "not_found":
-      return "Repository not found or private.";
+      // The scanner words a missing branch/tag/commit as "Repository or ref not found"; say so to the user.
+      return /\bref\b/i.test(message)
+        ? "Repository or ref not found (or the repository is private)."
+        : "Repository not found or private.";
     case "rate_limited": {
       const when =
         resetAt === undefined
@@ -129,6 +135,28 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
     errorBox.textContent = text;
     errorBox.hidden = false;
   };
+  let isBusy = false;
+  const setBusy = (busy: boolean, cancellable = false): void => {
+    isBusy = busy;
+    const hadFocus = document.activeElement === cancel;
+    input.disabled = explore.disabled = choose.disabled = busy;
+    cancel.hidden = !(busy && cancellable);
+    // The Cancel button vanishes when the load ends; hand focus to the input instead of dropping it on <body>.
+    if (hadFocus && cancel.hidden) input.focus();
+    else if (!cancel.hidden) cancel.focus(); // the inputs just got disabled: keep keyboard focus somewhere useful
+  };
+  /** Local folder reading: lock the inputs and show a live count (the readers call back as they go). */
+  const startReading = (): ((found: number) => void) => {
+    setBusy(true);
+    progress.textContent = readingText(0);
+    return (found) => {
+      progress.textContent = readingText(found);
+    };
+  };
+  const stopReading = (): void => {
+    setBusy(false);
+    progress.textContent = "";
+  };
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -148,11 +176,12 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
         const handle = await picker.call(window);
         // DirHandleLike mirrors the parts of FileSystemDirectoryHandle we use, so a real (typechecked)
         // handle is accepted directly (no cast needed).
-        const result = await readDirectoryHandle(handle);
+        const result = await readDirectoryHandle(handle, startReading());
         handlers.onLocal({ ...result, rootName: handle.name });
       } catch (err) {
         // Closing the picker is not an error.
         if (err instanceof DOMException && err.name === "AbortError") return;
+        stopReading();
         showMessage(err instanceof Error ? err.message : "Could not read that folder.");
       }
     })();
@@ -182,14 +211,20 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
     depth = 0;
     document.body.classList.remove("dragging");
     const dt = e.dataTransfer;
-    if (!dt) return;
+    if (!dt || isBusy) return; // a load is already running
     clearError();
-    void readDataTransfer(dt).then(
+    const onProgress = startReading();
+    void readDataTransfer(dt, onProgress).then(
       (result) => {
-        if (result.entries.length === 0) showMessage(NOT_A_FOLDER);
-        else handlers.onLocal(result);
+        if (result.entries.length === 0) {
+          stopReading();
+          showMessage(NOT_A_FOLDER);
+        } else handlers.onLocal(result);
       },
-      () => showMessage(NOT_A_FOLDER),
+      () => {
+        stopReading();
+        showMessage(NOT_A_FOLDER);
+      },
     );
   };
   window.addEventListener("dragenter", onDragEnter);
@@ -209,14 +244,7 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
       note.textContent = text;
       note.hidden = text === "";
     },
-    setBusy(busy, cancellable = false) {
-      const hadFocus = document.activeElement === cancel;
-      input.disabled = explore.disabled = choose.disabled = busy;
-      cancel.hidden = !(busy && cancellable);
-      // The Cancel button vanishes when the load ends; hand focus to the input instead of dropping it on <body>.
-      if (hadFocus && cancel.hidden) input.focus();
-      else if (!cancel.hidden) cancel.focus(); // the inputs just got disabled: keep keyboard focus somewhere useful
-    },
+    setBusy,
     destroy() {
       contrast.dispose();
       window.removeEventListener("dragenter", onDragEnter);

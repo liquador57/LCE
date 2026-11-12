@@ -6,7 +6,7 @@
 import { GITHUB_SCAN_LIMITS, type ScanResults } from "../scanner/contentScan";
 import type { WorkerClient } from "../worker/client";
 import { WorkerError } from "../worker/client";
-import type { FeaturesData } from "../worker/protocol";
+import type { FeaturesData, ScanSummary } from "../worker/protocol";
 import type { ScanUi, ScanUiHandlers, ScanStatus } from "./scanUi";
 import { doneText } from "./scanUi";
 
@@ -20,6 +20,8 @@ export type ScanFlowOptions = {
   labyrinthNames: readonly string[] | undefined;
   /** Fresh signals after new scan results arrived. */
   onSignals(signals: FeaturesData): void;
+  /** Local folders: entries the picker could not read (counted into the "skipped" total). Default 0. */
+  readSkipped?: number;
 };
 
 /** At most one signals refresh per this many milliseconds while results stream in. */
@@ -96,7 +98,7 @@ export class ScanFlow {
     // From the GitHub banner the total is the number the user approved.
     const expected = status.kind === "offer" ? status.count : total;
     if (expected === 0) {
-      this.setStatus({ kind: "done", todos: 0 });
+      this.setStatus({ kind: "done", todos: 0, skipped: this.opts.readSkipped ?? 0 });
       return;
     }
     this.todos = 0;
@@ -107,10 +109,12 @@ export class ScanFlow {
     void this.finish(scan.promise);
   }
 
-  private async finish(scan: Promise<unknown>): Promise<void> {
+  private async finish(scan: Promise<ScanSummary>): Promise<void> {
     try {
-      await scan;
-      this.setStatus({ kind: "done", todos: this.todos }, true);
+      const summary = await scan;
+      // Skipped = unreadable at pick time + binary files + files that failed to download or read.
+      const skipped = (this.opts.readSkipped ?? 0) + summary.skipped + summary.failed;
+      this.setStatus({ kind: "done", todos: this.todos, skipped }, true);
     } catch (e) {
       const code = e instanceof WorkerError ? e.code : "internal";
       const message = e instanceof Error ? e.message : String(e);
@@ -130,7 +134,7 @@ export class ScanFlow {
   private setStatus(status: ScanStatus, announce = false): void {
     this.status = status;
     this.ui?.render(status);
-    if (announce) this.say(status.kind === "done" ? doneText(status.todos) : status.kind === "stopped" ? status.message : "");
+    if (announce) this.say(status.kind === "done" ? doneText(status.todos, status.skipped) : status.kind === "stopped" ? status.message : "");
   }
 
   private async refresh(): Promise<void> {

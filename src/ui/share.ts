@@ -2,7 +2,7 @@
 // plus the small dismissible notice shown for links made with another generator version.
 // Pure DOM; the decisions (what the URL is, what a new seed does) are made by main.ts and passed in.
 
-import { defaultSeed } from "../link/link";
+import { defaultSeed, isWellFormedSeed } from "../link/link";
 
 /** Shown when a link's `gv` differs from this build's generator version (spec section 5.1). */
 export const OLD_GENERATOR_NOTICE = "This link was made with an older generator; the map may differ.";
@@ -16,6 +16,8 @@ export const LINK_COPIED = "Link copied";
 export const EXPORT_TEXT_LABEL = "Include file contents (larger file; anyone you send it to can read the code)";
 export const EXPORT_GITHUB_NOTE = "Only files you have already opened in this session can be included.";
 export const EXPORT_CAPPED_NOTE = "The 50 MB limit was reached, so the contents of some files were left out.";
+/** Shown next to the seed box when a typed seed cannot be used. */
+export const BAD_SEED_TEXT = "That seed has characters that can't be saved in a link.";
 /** Tooltip of the disabled export button in the dev server (the single-file bundle exists only in the built app). */
 export const EXPORT_DEV_TITLE = "Available in the built app";
 const MAX_SEED_LENGTH = 200; // same limit decodeLink enforces, so a typed seed always fits in a link
@@ -25,8 +27,11 @@ export type LinkTools = {
   seed: string;
   /** The full link to copy right now (it changes with the fog toggle), or null when the source is a local folder (it cannot be linked). */
   shareUrl(): string | null;
-  /** Called with the new seed (typed or rerolled); the app regenerates the dungeon. */
-  onSeed(seed: string): void;
+  /**
+   * Called with the new seed (typed or rerolled); the app regenerates the dungeon. May return a promise
+   * resolving to false when the seed was refused or failed: the seed box then goes back to the active seed.
+   */
+  onSeed(seed: string): void | Promise<boolean>;
   /** Status-line / screen-reader message. */
   say(text: string): void;
   /** What kind of source is on screen (the export dialog words its notes differently for GitHub). */
@@ -63,15 +68,31 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
   input.autocomplete = "off";
   input.spellcheck = false;
   input.setAttribute("aria-label", "Seed (press Enter to apply)");
+  // Visible, and announced to screen readers, when a typed seed is refused.
+  const seedError = el("span", "seed-error");
+  seedError.hidden = true;
+  seedError.setAttribute("role", "alert");
   input.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
     const seed = input.value.trim();
+    seedError.hidden = true;
     if (seed === "") input.value = tools.seed; // an empty seed is not allowed: put the old one back
-    else if (seed !== tools.seed) tools.onSeed(seed);
+    else if (!isWellFormedSeed(seed)) {
+      // A lone surrogate cannot go in a link (encodeURIComponent throws): refuse it here, visibly.
+      input.value = tools.seed;
+      seedError.textContent = BAD_SEED_TEXT;
+      seedError.hidden = false;
+      tools.say(BAD_SEED_TEXT);
+    } else if (seed !== tools.seed) {
+      // If the app could not apply the seed, show the seed that is actually active.
+      void Promise.resolve(tools.onSeed(seed)).then((ok) => {
+        if (ok === false) input.value = tools.seed;
+      });
+    }
   });
   const seedLabel = el("label", "seed-field");
-  seedLabel.append(el("span", "seed-label", "Seed"), input);
+  seedLabel.append(el("span", "seed-label", "Seed"), input, seedError);
 
   // Reroll: Date.now() only picks the new default seed; the seed itself is what goes into the link.
   const reroll = button("tool-btn", "Reroll", () => tools.onSeed(defaultSeed(Date.now())));
@@ -187,10 +208,21 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
 export const TRUNCATED_NOTICE =
   "GitHub returned a partial file tree (the repo is very large). Some files are missing from this map.";
 
-/** A dismissible banner under the top bar (used for the older-generator warning). */
+/** Class of the container that holds the notices; the explorer keeps it when it re-renders (see app.ts). */
+export const NOTICE_HOST_CLASS = "notice-host";
+
+/**
+ * A dismissible banner under the top bar (truncated tree, older generator).
+ * Notices live in their own container so a reroll, which rebuilds the rest of the page, keeps them.
+ */
 export function showNotice(host: HTMLElement, text: string): void {
+  let box = host.querySelector<HTMLElement>(`:scope > .${NOTICE_HOST_CLASS}`);
+  if (!box) {
+    box = el("div", NOTICE_HOST_CLASS);
+    host.append(box);
+  }
   const note = el("div", "link-notice");
   note.setAttribute("role", "status");
   note.append(el("span", undefined, text), button("tool-btn", "Dismiss", () => note.remove()));
-  host.append(note);
+  box.append(note);
 }

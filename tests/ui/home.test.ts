@@ -1,9 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { PRIVACY_LINE, describeError } from "../../src/ui/home";
+import { PRIVACY_LINE, describeError, readingText } from "../../src/ui/home";
 
 describe("describeError", () => {
   test("maps known codes to the specified sentences", () => {
     expect(describeError("not_found", "x")).toBe("Repository not found or private.");
+    expect(describeError("not_found", "Repository not found or private")).toBe("Repository not found or private.");
+    // A missing branch/tag/commit: the scanner's message mentions the ref.
+    expect(describeError("not_found", "Repository or ref not found")).toBe(
+      "Repository or ref not found (or the repository is private).",
+    );
     expect(describeError("network", "x")).toBe("Network error — check your connection.");
   });
 
@@ -29,6 +34,11 @@ describe("describeError", () => {
   test("other codes show the message", () => {
     expect(describeError("bad_input", "Enter a GitHub repo like owner/repo")).toBe("Enter a GitHub repo like owner/repo");
     expect(describeError("internal", "boom")).toBe("boom");
+  });
+
+  test("reading-folder progress line", () => {
+    expect(readingText(0)).toBe("Reading folder… 0 files");
+    expect(readingText(1234)).toBe("Reading folder… 1234 files");
   });
 
   test("privacy line is the exact specified copy", () => {

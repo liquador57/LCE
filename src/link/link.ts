@@ -132,6 +132,17 @@ export function bootPlan(hash: string): BootPlan {
   return { kind: state.src.kind === "gh" ? "gh" : "local", state };
 }
 
+// ---- seed validity -------------------------------------------------------------------------
+
+// A UTF-16 "surrogate" is half of a character outside the basic plane (an emoji, say). A lone half is not
+// valid text: encodeURIComponent throws on it, so it could never be written into a link.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/** True when `seed` can be put in a link: it contains no unpaired surrogate half. */
+export function isWellFormedSeed(seed: string): boolean {
+  return !LONE_SURROGATE.test(seed);
+}
+
 // ---- default seeds --------------------------------------------------------------------------
 
 // Exactly 64 short, friendly words. The count matters: `n % 64` picks one, so the list must not change

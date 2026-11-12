@@ -59,9 +59,22 @@ describe("ScanFlow", () => {
 
     settle().ok({ scanned: 3, skipped: 0, failed: 0 });
     await vi.advanceTimersByTimeAsync(0);
-    expect(last()).toEqual({ kind: "done", todos: 3 });
+    expect(last()).toEqual({ kind: "done", todos: 3, skipped: 0 });
     expect(said).toContain(doneText(3));
     expect(calls.features).toBe(2); // a final refresh at the end
+  });
+
+  test("done text adds skipped files: read-time skips + binary + failed (spec 10)", async () => {
+    const { client, settle } = fakeClient();
+    const flow = new ScanFlow({ client, kind: "local", labyrinthNames: undefined, onSignals: () => {}, readSkipped: 2 });
+    const { ui, last } = fakeUi();
+    const said: string[] = [];
+    flow.attach(ui, (t) => said.push(t));
+    await flow.begin();
+    settle().ok({ scanned: 3, skipped: 4, failed: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(last()).toEqual({ kind: "done", todos: 0, skipped: 7 });
+    expect(said).toContain("Scan complete — 0 TODOs found · 7 skipped (binary/unreadable)");
   });
 
   test("GitHub: offers first, and the limits only apply after the user says Scan", async () => {
@@ -127,7 +140,7 @@ describe("ScanFlow", () => {
     const a = fakeUi();
     flowA.attach(a.ui, () => {});
     await flowA.begin();
-    expect(a.last()).toEqual({ kind: "done", todos: 0 });
+    expect(a.last()).toEqual({ kind: "done", todos: 0, skipped: 0 });
     expect(empty.calls.startScan).toHaveLength(0);
 
     const { client, calls } = fakeClient();
@@ -148,5 +161,7 @@ describe("scan texts", () => {
     expect(runningText(120, 480)).toBe("Scanning 120/480 files…");
     expect(doneText(1)).toBe("Scan complete — 1 TODO found");
     expect(doneText(7)).toBe("Scan complete — 7 TODOs found");
+    expect(doneText(7, 0)).toBe("Scan complete — 7 TODOs found"); // nothing skipped: no suffix
+    expect(doneText(1, 3)).toBe("Scan complete — 1 TODO found · 3 skipped (binary/unreadable)");
   });
 });

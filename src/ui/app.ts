@@ -23,7 +23,7 @@ import {
 } from "./explorer";
 import { Explored, filterByExplored, mountFogControls, revealMask } from "./fog";
 import { LoadGate } from "./loadGate";
-import { mountLinkTools, type LinkTools } from "./share";
+import { NOTICE_HOST_CLASS, mountLinkTools, type LinkTools } from "./share";
 import { MINIMAP_SIZE, mountPanels } from "./panels";
 import { breadcrumbSegments, fileSignalRows, LEGEND_ENTRIES, roomSignalRows, type DetailsTarget } from "./panelsLogic";
 import { buildChamberView, buildInteriorView, buildOverviewView, overviewBadges, type SceneView } from "./scenes";
@@ -99,7 +99,8 @@ export function showExplorer(
   let signals = initialSignals; // replaced as a content scan finds more
   const canvas = document.createElement("canvas");
   canvas.className = "map-canvas";
-  root.replaceChildren(canvas); // the canvas must be in the page before the renderer measures it
+  // The canvas must be in the page before the renderer measures it. Notices (share.ts) survive a re-render.
+  root.replaceChildren(canvas, ...root.querySelectorAll(`:scope > .${NOTICE_HOST_CLASS}`));
 
   const renderer = new Renderer(canvas);
   renderer.setTheme(currentTheme()); // high contrast may already be on (saved choice or system setting)

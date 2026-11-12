@@ -64,6 +64,10 @@ test("a link from another generator version shows a dismissible notice", async (
   await loadFolder(page);
   const notice = page.locator(".link-notice");
   await expect(notice).toContainText("This link was made with an older generator; the map may differ.");
+  // A reroll rebuilds the explorer; the notice must survive it.
+  await page.getByRole("button", { name: "Reroll" }).click();
+  await expect(page.locator(".seed-input")).not.toHaveValue("old-1");
+  await expect(notice).toHaveCount(1);
   await notice.getByRole("button", { name: "Dismiss" }).click();
   await expect(notice).toHaveCount(0);
 });

@@ -529,6 +529,16 @@ body.dragging #app {
   color: var(--lce-muted);
   font-size: 0.85rem;
 }
+.seed-error {
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--lce-error-border);
+  border-radius: 4px;
+  background: var(--lce-error-bg);
+  color: var(--lce-error-fg);
+}
+.seed-error[hidden] {
+  display: none;
+}
 .seed-input {
   width: 9.5rem;
   padding: 0.3rem 0.5rem;
@@ -700,6 +710,11 @@ body.dragging #app {
 }
 .code-note[hidden] {
   display: none;
+}
+
+/* The notices' container takes no space and no positioning of its own: the notices inside it are placed against the page. */
+.notice-host {
+  display: contents;
 }
 
 /* Second notice under the first one (e.g. partial file tree plus older generator) */

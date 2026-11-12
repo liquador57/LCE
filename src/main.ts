@@ -3,7 +3,8 @@
 
 import "./styles.css";
 import { GENERATOR_VERSION, type GenOptions } from "./generator/generate";
-import { bootPlan, defaultSeed, encodeLink, type LinkState } from "./link/link";
+import { bootPlan, defaultSeed, encodeLink, isWellFormedSeed, type LinkState } from "./link/link";
+import { loadDungeon } from "./ui/loadFlow";
 import type { SourceRef } from "./core/types";
 import { LOCAL_LINK_NOTE, mountHome } from "./ui/home";
 import { showExplorer, type ExplorerApi } from "./ui/app";
@@ -67,8 +68,15 @@ if (app) {
   const home = mountHome(root, {
     onGithub: (input) => void run({ kind: "github", input }, freshSettings()),
     onLocal: (r) =>
-      void run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }, pendingLocal ?? freshSettings()),
-    onCancel: () => client.cancelLoad(), // the load's promise then rejects with "cancelled", which run() turns into an idle home screen
+      void run(
+        { kind: "local", entries: r.entries, files: r.files, rootName: r.rootName },
+        pendingLocal ?? freshSettings(),
+        r.skipped, // entries the browser would not let us read: shown in the scan's "skipped" total
+      ),
+    onCancel: () => {
+      cancelRequested = true; // checked between the load's steps (loadFlow.ts) ...
+      client.cancelLoad(); // ... and this aborts a GitHub fetch still in flight. Either way run() lands on an idle home screen.
+    },
   });
   // A crashed worker never answers: say so instead of leaving the page waiting.
   client.onFailed(() => {
@@ -93,6 +101,8 @@ if (app) {
   let scanFlow: ScanFlow | null = null;
   let explorerApi: ExplorerApi | null = null;
   let busy = false;
+  /** Set by the Cancel button; reset when a load starts. */
+  let cancelRequested = false;
   /** True when this page is a snapshot file: no network, no link in the address bar, no Share button. */
   let snapshotMode = false;
 
@@ -117,14 +127,16 @@ if (app) {
 
   /** Shows the explorer for `dungeon` and writes the matching link to the address bar. */
   function show(dungeon: Awaited<ReturnType<WorkerClient["generate"]>>, l: NonNullable<typeof loaded>): void {
+    // Build the link first: if it ever threw, the old map would still be intact instead of a blank page.
+    const link = snapshotMode ? null : encodeLink(linkStateOf(l.source, l.settings));
     disposeExplorer?.();
     // replaceState, never pushState: "Back" must leave the app, not step through every reroll.
     // (A snapshot file keeps its address bar as it is.)
-    if (!snapshotMode) history.replaceState(null, "", encodeLink(linkStateOf(l.source, l.settings)));
+    if (link !== null) history.replaceState(null, "", link);
     disposeExplorer = showExplorer(root, client, dungeon, l.name, l.signals, {
       seed: l.settings.seed,
       shareUrl: () => (l.source.kind === "github" ? location.href : null), // a local folder cannot be put in a link
-      onSeed: (seed) => void reseed(seed),
+      onSeed: (seed) => reseed(seed),
       sourceKind: l.source.kind,
       exportEnabled: import.meta.env.PROD, // the single-file bundle exists only in the built app
       exportSnapshot,
@@ -145,18 +157,21 @@ if (app) {
     });
   }
 
-  async function run(source: LoadSource, settings: Settings): Promise<void> {
+  async function run(source: LoadSource, settings: Settings, readSkipped = 0): Promise<void> {
     if (busy) return;
     busy = true;
+    cancelRequested = false;
     home.clearError();
     home.setBusy(true, source.kind === "github"); // only a GitHub fetch can be cancelled
     scanFlow?.dispose(); // a new source cancels the old scan
     scanFlow = null;
     try {
-      const summary = await client.load(source);
-      const dungeon = await client.generate(settings.seed, genOptions(settings));
-      // Signals are decoration: if they fail, the map still opens without them.
-      const signals = await client.features(Date.now(), settings.lab).catch(() => ({ features: {}, notes: [] }));
+      // Cancel is honoured between steps too, so it also works during "Building dungeon…".
+      const { summary, dungeon, signals } = await loadDungeon(
+        client,
+        { source, seed: settings.seed, options: genOptions(settings), labyrinthNames: settings.lab, now: Date.now() },
+        () => cancelRequested,
+      );
       const name = summary.source.kind === "github" ? summary.source.repo : summary.source.name;
       home.destroy();
       loaded = { name, source: summary.source, signals, settings };
@@ -164,6 +179,7 @@ if (app) {
         client,
         kind: summary.source.kind,
         labyrinthNames: settings.lab,
+        readSkipped,
         // Keep the latest signals so a reroll (which rebuilds the explorer) starts from them.
         onSignals: (next) => {
           if (loaded) loaded = { ...loaded, signals: next };
@@ -189,16 +205,21 @@ if (app) {
   }
 
   /** Seed box / Reroll: regenerate the same repo with another seed and start again at the overview. */
-  async function reseed(seed: string): Promise<void> {
-    if (busy || !loaded) return;
+  async function reseed(seed: string): Promise<boolean> {
+    if (busy || !loaded) return false;
+    // A lone surrogate would make the link impossible to write (it used to blank the page).
+    if (!isWellFormedSeed(seed)) return false;
     busy = true;
     try {
       const settings: Settings = { ...loaded.settings, seed, gv: GENERATOR_VERSION };
       const dungeon = await client.generate(seed, genOptions(settings));
       loaded = { ...loaded, settings };
       show(dungeon, loaded);
+      return true;
     } catch (e) {
       console.error("Could not regenerate the dungeon", e); // the old map stays on screen
+      explorerApi?.say("Could not regenerate the dungeon with that seed.");
+      return false;
     } finally {
       busy = false;
     }
@@ -261,7 +282,7 @@ if (app) {
         return file;
       });
       const r = readFileList(list);
-      await run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }, pendingLocal ?? freshSettings());
+      await run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }, pendingLocal ?? freshSettings(), r.skipped);
     };
   }
 }

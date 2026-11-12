@@ -9,7 +9,8 @@ export type ScanStatus =
   /** GitHub: waiting for the user to approve downloading `count` files (`bytes` in total). */
   | { kind: "offer"; count: number; bytes: number }
   | { kind: "running"; done: number; total: number }
-  | { kind: "done"; todos: number }
+  /** `skipped`: files not scanned (binary, unreadable, or not readable when the folder was picked). */
+  | { kind: "done"; todos: number; skipped: number }
   /** Ended early: cancelled, rate limited or failed. `message` is shown as is. */
   | { kind: "stopped"; message: string };
 
@@ -18,7 +19,9 @@ export const offerText = (count: number, bytes: number): string =>
 
 export const runningText = (done: number, total: number): string => `Scanning ${done}/${total} files…`;
 
-export const doneText = (todos: number): string => `Scan complete — ${todos} ${todos === 1 ? "TODO" : "TODOs"} found`;
+export const doneText = (todos: number, skipped = 0): string =>
+  `Scan complete — ${todos} ${todos === 1 ? "TODO" : "TODOs"} found` +
+  (skipped > 0 ? ` · ${skipped} skipped (binary/unreadable)` : "");
 
 export type ScanUiHandlers = { onScan(): void; onDismiss(): void; onCancel(): void };
 
@@ -64,7 +67,7 @@ export function mountScanUi(toolbar: HTMLElement, layer: HTMLElement, handlers: 
       cancel.hidden = status.kind !== "running";
       if (status.kind === "offer") bannerText.textContent = offerText(status.count, status.bytes);
       else if (status.kind === "running") chipText.textContent = runningText(status.done, status.total);
-      else if (status.kind === "done") chipText.textContent = doneText(status.todos);
+      else if (status.kind === "done") chipText.textContent = doneText(status.todos, status.skipped);
       else if (status.kind === "stopped") chipText.textContent = status.message;
     },
     destroy() {

@@ -25,15 +25,76 @@ export interface DirHandleLike {
   values(): AsyncIterable<DirHandleLike | FileHandleLike>;
 }
 
+/** Called as entries are found, with the number found so far (files and folders). */
+export type ReadProgress = (entriesFound: number) => void;
+
+/** How many `getFile()` calls may be in flight at once (each is a round trip to the OS). */
+const GETFILE_CONCURRENCY = 16;
+/** Report progress after this many new entries, or this many milliseconds, whichever comes first. */
+const PROGRESS_EVERY = 200;
+const PROGRESS_MS = 100;
+
+/** Wraps a progress callback so it fires at most every PROGRESS_EVERY entries / PROGRESS_MS ms. */
+function throttled(cb: ReadProgress | undefined): ReadProgress {
+  if (!cb) return () => {};
+  let lastCount = 0;
+  let lastTime = performance.now();
+  return (n) => {
+    const now = performance.now();
+    if (n - lastCount >= PROGRESS_EVERY || now - lastTime >= PROGRESS_MS) {
+      lastCount = n;
+      lastTime = now;
+      cb(n);
+    }
+  };
+}
+
 /**
  * Walks a directory handle. Iterative (explicit stack) so a 2,000-level-deep
  * folder chain cannot overflow the call stack. Paths exclude the root's own name.
+ *
+ * Files are opened (`getFile()`) in batches by a small pool of concurrent workers instead of one
+ * at a time, because each call is a slow round trip. `onProgress` is throttled.
  */
-export async function readDirectoryHandle(root: DirHandleLike): Promise<LocalResult> {
+export async function readDirectoryHandle(
+  root: DirHandleLike,
+  onProgress?: ReadProgress,
+): Promise<LocalResult> {
   const entries: RawEntry[] = [];
   const files: LocalFiles = new Map();
   let skipped = 0;
+  const report = throttled(onProgress);
   const stack: Array<{ dir: DirHandleLike; prefix: string }> = [{ dir: root, prefix: "" }];
+  /** Files seen but not opened yet. Flushed in order, so the result does not depend on timing. */
+  let pending: Array<{ path: string; handle: FileHandleLike }> = [];
+
+  const flush = async (): Promise<void> => {
+    const batch = pending;
+    pending = [];
+    const opened: Array<File | null> = new Array<File | null>(batch.length).fill(null);
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < batch.length) {
+        const i = next++;
+        try {
+          opened[i] = await (batch[i] as { handle: FileHandleLike }).handle.getFile();
+        } catch {
+          // Vanished or unreadable: counted below, in order.
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(GETFILE_CONCURRENCY, batch.length) }, worker));
+    batch.forEach(({ path }, i) => {
+      const file = opened[i];
+      if (file) {
+        entries.push({ path, kind: "file", size: file.size, modified: file.lastModified });
+        files.set(path, file);
+      } else {
+        skipped++;
+      }
+    });
+    report(entries.length);
+  };
 
   while (stack.length > 0) {
     const { dir, prefix } = stack.pop() as { dir: DirHandleLike; prefix: string };
@@ -44,20 +105,17 @@ export async function readDirectoryHandle(root: DirHandleLike): Promise<LocalRes
           entries.push({ path, kind: "dir", size: 0 });
           stack.push({ dir: child, prefix: path + "/" });
         } else {
-          try {
-            const file = await child.getFile();
-            entries.push({ path, kind: "file", size: file.size, modified: file.lastModified });
-            files.set(path, file);
-          } catch {
-            skipped++;
-          }
+          pending.push({ path, handle: child });
         }
       }
     } catch {
       // Listing this folder failed; keep what we have and move on.
       skipped++;
     }
+    report(entries.length + pending.length);
+    if (pending.length >= GETFILE_CONCURRENCY * 4) await flush();
   }
+  await flush();
   return { entries, files, skipped };
 }
 
@@ -113,10 +171,11 @@ async function legacyChildren(dir: LegacyDirEntry): Promise<LegacyEntry[]> {
   }
 }
 
-async function readLegacyEntry(root: LegacyDirEntry): Promise<LocalResult> {
+async function readLegacyEntry(root: LegacyDirEntry, onProgress?: ReadProgress): Promise<LocalResult> {
   const entries: RawEntry[] = [];
   const files: LocalFiles = new Map();
   let skipped = 0;
+  const report = throttled(onProgress);
   const stack: Array<{ dir: LegacyDirEntry; prefix: string }> = [{ dir: root, prefix: "" }];
   while (stack.length > 0) {
     const { dir, prefix } = stack.pop() as { dir: LegacyDirEntry; prefix: string };
@@ -142,6 +201,7 @@ async function readLegacyEntry(root: LegacyDirEntry): Promise<LocalResult> {
         }
       }
     }
+    report(entries.length);
   }
   return { entries, files, skipped };
 }
@@ -151,7 +211,10 @@ async function readLegacyEntry(root: LegacyDirEntry): Promise<LocalResult> {
  * webkitGetAsEntry. Only the first dropped item is used, and it must be a folder.
  * Browser-only: covered by the e2e smoke test rather than unit tests.
  */
-export async function readDataTransfer(dt: DataTransfer): Promise<LocalResultWithRoot> {
+export async function readDataTransfer(
+  dt: DataTransfer,
+  onProgress?: ReadProgress,
+): Promise<LocalResultWithRoot> {
   const empty: LocalResultWithRoot = { entries: [], files: new Map(), rootName: "", skipped: 0 };
   const item = dt.items[0];
   if (!item) return empty;
@@ -162,14 +225,14 @@ export async function readDataTransfer(dt: DataTransfer): Promise<LocalResultWit
   if (typeof withHandle.getAsFileSystemHandle === "function") {
     const handle = await withHandle.getAsFileSystemHandle();
     if (handle && handle.kind === "directory") {
-      return { ...(await readDirectoryHandle(handle)), rootName: handle.name };
+      return { ...(await readDirectoryHandle(handle, onProgress)), rootName: handle.name };
     }
     return empty;
   }
 
   const entry = item.webkitGetAsEntry() as LegacyEntry | null;
   if (entry && entry.isDirectory) {
-    return { ...(await readLegacyEntry(entry as LegacyDirEntry)), rootName: entry.name };
+    return { ...(await readLegacyEntry(entry as LegacyDirEntry, onProgress)), rootName: entry.name };
   }
   return empty;
 }

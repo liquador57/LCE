@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { bootPlan, decodeLink, defaultSeed, encodeLink, type LinkState } from "../../src/link/link";
+import { bootPlan, decodeLink, defaultSeed, encodeLink, isWellFormedSeed, type LinkState } from "../../src/link/link";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const gh = (over: Partial<LinkState> = {}): LinkState => ({
@@ -23,6 +23,15 @@ describe("encodeLink", () => {
 
   test("local source", () => {
     expect(encodeLink({ src: { kind: "local" }, seed: "moss-3", fog: false, gv: 1 })).toBe("#src=local&seed=moss-3&fog=0&gv=1");
+  });
+
+  test("isWellFormedSeed rejects lone surrogates only", () => {
+    expect(isWellFormedSeed("ember-42")).toBe(true);
+    expect(isWellFormedSeed("caf\u00e9 \u{1F409}")).toBe(true); // a proper surrogate pair is fine
+    expect(isWellFormedSeed("a\uD800b")).toBe(false); // lone high half
+    expect(isWellFormedSeed("a\uDC00")).toBe(false); // lone low half
+    expect(isWellFormedSeed("\uDC00\uD800")).toBe(false); // wrong order
+    expect(() => encodeURIComponent("a\uD800b")).toThrow(); // why it matters
   });
 
   test("seed is percent-encoded", () => {
