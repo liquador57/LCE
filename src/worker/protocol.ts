@@ -14,6 +14,8 @@ export type Req = { id: number } & (
   | { type: "generate"; seed: string; options?: Partial<GenOptions> }
   | { type: "roomInterior"; roomId: string }
   | { type: "fileChamber"; path: string }
+  // Every searchable file and folder path (for the fuzzy search overlay).
+  | { type: "paths" }
   | { type: "scan"; maxFiles: number; maxBytes: number }
   // Aborts the in-flight request whose id is `target`.
   | { type: "cancel"; target: number }
@@ -37,6 +39,8 @@ export type LoadSummary = {
 };
 export type GenerateData = Dungeon;
 export type RoomInteriorData = { interior: RoomInterior; files: FileNode[] };
+/** Sorted (comparePaths). Nothing inside a labyrinth folder, but the labyrinth folder itself is listed. */
+export type PathsData = { files: string[]; dirs: string[] };
 export type FileChamberData = {
   chamber: FileChamber;
   text: string;

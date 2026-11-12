@@ -9,6 +9,7 @@ import type { RawEntry } from "../core/types";
 import type {
   FileChamberData,
   LoadSummary,
+  PathsData,
   ProgressStage,
   Req,
   Res,
@@ -114,6 +115,10 @@ export class WorkerClient {
 
   fileChamber(path: string): Promise<FileChamberData> {
     return this.call<FileChamberData>({ type: "fileChamber", path }).promise;
+  }
+
+  paths(): Promise<PathsData> {
+    return this.call<PathsData>({ type: "paths" }).promise;
   }
 
   scan(maxFiles: number, maxBytes: number): Promise<ScanResults> {

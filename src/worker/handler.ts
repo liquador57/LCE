@@ -10,7 +10,8 @@ import type { LocalFiles } from "../scanner/local";
 import { normalize } from "../scanner/normalize";
 import { BINARY_EXTS, isBinary, scanText, type FileScan, type ScanResults } from "../scanner/contentScan";
 import type { OutlineSymbol } from "../outline/outline";
-import type { FileChamberData, LoadSummary, Req, Res, RoomInteriorData } from "./protocol";
+import { comparePaths } from "../core/paths";
+import type { FileChamberData, LoadSummary, PathsData, Req, Res, RoomInteriorData } from "./protocol";
 
 /** Most file texts kept in memory at once (least recently used are dropped). */
 export const TEXT_CACHE_LIMIT = 50;
@@ -219,6 +220,22 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
       const ext = state.nodes.get(req.path)?.ext ?? "";
       const chamber = generateFileChamber(req.path, scan.lines, symbolsFor(text, ext), scan.todos, seed);
       const data: FileChamberData = { chamber, text, scan };
+      return data;
+    }
+
+    case "paths": {
+      if (!state.tree || !state.dungeon) throw new HandlerError("no_source", "Generate a dungeon first.");
+      // A labyrinth is one sealed room: its folder is searchable, what is inside it is not.
+      const sealed = state.dungeon.rooms
+        .filter((r) => r.kind === "labyrinth")
+        .flatMap((r) => r.folders.map((f) => f + "/"));
+      const visible = (path: string): boolean => !sealed.some((prefix) => path.startsWith(prefix));
+      const files = [...state.nodes.keys()].filter(visible).sort(comparePaths);
+      const dirs = state.tree.nodes
+        .filter((n) => n.type === "dir" && visible(n.path))
+        .map((n) => n.path)
+        .sort(comparePaths);
+      const data: PathsData = { files, dirs };
       return data;
     }
 

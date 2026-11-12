@@ -122,3 +122,76 @@ body.dragging #app {
   font: inherit;
   cursor: pointer;
 }
+
+/* Status line: the last thing the explorer did (also announced to screen readers) */
+.status-line {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.45rem 0.9rem;
+  background: rgba(20, 16, 12, 0.92);
+  border-top: 1px solid #6b5f50;
+  color: #f0e6d6;
+  font-size: 0.9rem;
+  pointer-events: none; /* never blocks clicks on the map underneath */
+}
+
+/* Search overlay */
+.search-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 1rem 1rem;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 10;
+}
+.search-box {
+  width: min(40rem, 100%);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #6b5f50;
+  border-radius: 8px;
+  background: #1f1a16;
+  color: #f0e6d6;
+  overflow: hidden;
+}
+.search-input {
+  padding: 0.7rem 0.9rem;
+  border: 0;
+  border-bottom: 1px solid #6b5f50;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.search-input:focus-visible {
+  outline: 2px solid #e0b25a;
+  outline-offset: -2px;
+}
+.search-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.search-results li {
+  padding: 0.4rem 0.9rem;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.search-results li.selected {
+  background: #3a3025;
+}
+.search-results li b {
+  color: #f2c866;
+}
+.search-results li.search-note {
+  cursor: default;
+  font-family: inherit;
+  color: #c9bba6;
+}

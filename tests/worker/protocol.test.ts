@@ -198,3 +198,34 @@ describe("worker handle: GitHub source", () => {
     expect(ctx.state.inflight.size).toBe(0);
   });
 });
+
+describe("worker handle: paths (search index)", () => {
+  type PathsData = { files: string[]; dirs: string[] };
+
+  test("paths before generate -> no_source", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, localRequest(1));
+    expect(await send(ctx, posted, { id: 2, type: "paths" })).toMatchObject({ type: "error", code: "no_source" });
+  });
+
+  test("lists every file and folder, sorted, hiding what is inside labyrinths", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, localRequest(1));
+    await send(ctx, posted, { id: 2, type: "generate", seed: "s" });
+    const res = await send(ctx, posted, { id: 3, type: "paths" });
+    if (res.type !== "ok") throw new Error(JSON.stringify(res));
+    const { files, dirs } = res.data as PathsData;
+
+    expect(files).toContain("src/util/strings.ts");
+    expect(files).toContain("README.md");
+    expect(dirs).toContain("src/util");
+    // The labyrinth folder itself is searchable; its contents are not.
+    expect(dirs).toContain("node_modules");
+    expect(dirs).not.toContain("node_modules/left-pad");
+    expect(files).not.toContain("node_modules/left-pad/index.js");
+    // Code-unit order, no duplicates, files and folders kept apart.
+    expect(files).toEqual([...files].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+    expect(dirs).toEqual([...dirs].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+    expect(files.filter((f) => dirs.includes(f))).toEqual([]);
+  });
+});
