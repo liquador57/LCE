@@ -15,6 +15,8 @@ import type {
   Req,
   Res,
   RoomInteriorData,
+  ScanPlanData,
+  ScanSummary,
 } from "./protocol";
 
 /** A failed worker request. `code` is what the UI switches on (e.g. "not_found"). */
@@ -126,8 +128,26 @@ export class WorkerClient {
     return this.call<FeaturesData>(labyrinthNames ? { type: "features", now, labyrinthNames } : { type: "features", now }).promise;
   }
 
-  scan(maxFiles: number, maxBytes: number): Promise<ScanResults> {
-    return this.call<ScanResults>({ type: "scan", maxFiles, maxBytes }).promise;
+  /** How many files (and bytes) a scan with these limits would read; used for the GitHub prompt. */
+  scanPlan(maxFiles: number, maxBytes: number, labyrinthNames?: readonly string[]): Promise<ScanPlanData> {
+    return this.call<ScanPlanData>(
+      labyrinthNames ? { type: "scanPlan", maxFiles, maxBytes, labyrinthNames } : { type: "scanPlan", maxFiles, maxBytes },
+    ).promise;
+  }
+
+  /**
+   * Starts a content scan. Results stream in through `onScanUpdate` and `onProgress("scan")`; the promise
+   * settles when the scan ends (rejecting with code "cancelled" or "rate_limited" after partial results).
+   */
+  startScan(
+    maxFiles: number,
+    maxBytes: number,
+    labyrinthNames?: readonly string[],
+  ): { promise: Promise<ScanSummary>; cancel(): void } {
+    const { id, promise } = this.call<ScanSummary>(
+      labyrinthNames ? { type: "scan", maxFiles, maxBytes, labyrinthNames } : { type: "scan", maxFiles, maxBytes },
+    );
+    return { promise, cancel: () => this.worker.postMessage({ id: this.nextId++, type: "cancel", target: id }) };
   }
 
   onProgress(cb: ProgressCb): void {

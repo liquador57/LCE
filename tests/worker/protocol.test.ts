@@ -175,12 +175,6 @@ describe("worker handle: local source", () => {
     const { ctx, posted } = makeCtx();
     expect(await send(ctx, posted, { id: 1, type: "features", now: 0 })).toMatchObject({ type: "error", code: "no_source" });
   });
-
-  test("scan is not implemented yet", async () => {
-    const { ctx, posted } = makeCtx();
-    const res = await send(ctx, posted, { id: 1, type: "scan", maxFiles: 10, maxBytes: 100 });
-    expect(res).toMatchObject({ type: "error", code: "not_implemented" });
-  });
 });
 
 describe("worker handle: GitHub source", () => {
@@ -269,5 +263,240 @@ describe("worker handle: paths (search index)", () => {
     expect(files).toEqual([...files].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
     expect(dirs).toEqual([...dirs].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
     expect(files.filter((f) => dirs.includes(f))).toEqual([]);
+  });
+});
+
+// ---- content scanning (Task 19) -------------------------------------------------------------
+
+type Scanned = Record<string, { lines: number; todos: { line: number; tag: string }[] }>;
+const updates = (posted: Res[]): Scanned =>
+  Object.assign({}, ...posted.flatMap((r) => (r.type === "scanUpdate" ? [r.results] : []))) as Scanned;
+
+describe("worker handle: local scan", () => {
+  test("scans the text files, finds the known TODO/FIXME, skips the PNG, and reports a summary", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, localRequest(1));
+    const res = await send(ctx, posted, { id: 2, type: "scan", maxFiles: Infinity, maxBytes: Infinity });
+    if (res.type !== "ok") throw new Error(JSON.stringify(res));
+    const found = updates(posted);
+    expect(found["src/util/strings.ts"]?.todos).toEqual(
+      expect.arrayContaining([
+        { line: 3, tag: "TODO" },
+        { line: 7, tag: "FIXME" },
+      ]),
+    );
+    expect(found["assets/logo.png"]).toBeUndefined();
+    expect(found["node_modules/left-pad/index.js"]).toBeUndefined(); // labyrinth contents are never read
+    const summary = res.data as { scanned: number; skipped: number; failed: number };
+    expect(summary.scanned).toBe(Object.keys(found).length);
+    expect(summary.failed).toBe(0);
+    // The results also live in the worker state, so `features` shows traps.
+    const feats = await send(ctx, posted, { id: 3, type: "features", now: 0 });
+    if (feats.type !== "ok") throw new Error(JSON.stringify(feats));
+    const kinds = (feats.data as { features: Record<string, { kind: string }[]> }).features["src/util/strings.ts"]?.map((f) => f.kind);
+    expect(kinds).toContain("trap");
+  });
+
+  test("posts one scanUpdate per batch of 50 and a progress event with done/total", async () => {
+    const { ctx, posted } = makeCtx();
+    const names = Array.from({ length: 120 }, (_, i) => `f${String(i).padStart(3, "0")}.txt`);
+    await send(ctx, posted, {
+      id: 1,
+      type: "loadLocal",
+      entries: names.map((path) => ({ path, kind: "file" as const, size: 8 })),
+      files: names.map((p) => [p, new File(["// TODO x"], p)] as [string, File]),
+      rootName: "r",
+    });
+    await send(ctx, posted, { id: 2, type: "scan", maxFiles: Infinity, maxBytes: Infinity });
+    const batches = posted.filter((r) => r.type === "scanUpdate").map((r) => (r.type === "scanUpdate" ? Object.keys(r.results).length : 0));
+    expect(batches).toEqual([50, 50, 20]);
+    const last = posted.filter((r) => r.type === "progress" && r.stage === "scan").at(-1);
+    expect(last).toMatchObject({ done: 120, total: 120 });
+  });
+
+  test("files over 2 MB and binary files without a binary extension are skipped", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, {
+      id: 1,
+      type: "loadLocal",
+      entries: [
+        { path: "big.txt", kind: "file", size: 2 * 1024 * 1024 + 1 },
+        { path: "blob.dat", kind: "file", size: 3 },
+        { path: "ok.txt", kind: "file", size: 6 },
+      ],
+      files: [
+        ["big.txt", new File(["TODO"], "big.txt")], // the listed size is what counts for the cap
+        ["blob.dat", new File([new Uint8Array([1, 0, 2])], "blob.dat")],
+        ["ok.txt", new File(["TODO x"], "ok.txt")],
+      ],
+      rootName: "r",
+    });
+    const res = await send(ctx, posted, { id: 2, type: "scan", maxFiles: Infinity, maxBytes: Infinity });
+    expect(Object.keys(updates(posted))).toEqual(["ok.txt"]);
+    expect(res).toMatchObject({ type: "ok", data: { scanned: 1, skipped: 1, failed: 0 } });
+  });
+
+  test("the labyrinth override decides which folders are not scanned", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, localRequest(1));
+    await send(ctx, posted, { id: 2, type: "scan", maxFiles: Infinity, maxBytes: Infinity, labyrinthNames: ["util"] });
+    const found = updates(posted);
+    expect(found["src/util/strings.ts"]).toBeUndefined();
+    expect(found["node_modules/left-pad/index.js"]).toBeDefined();
+  });
+
+  test("scanPlan counts the files the scan would read", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, localRequest(1));
+    const plan = await send(ctx, posted, { id: 2, type: "scanPlan", maxFiles: Infinity, maxBytes: Infinity });
+    const scan = await send(ctx, posted, { id: 3, type: "scan", maxFiles: Infinity, maxBytes: Infinity });
+    if (plan.type !== "ok" || scan.type !== "ok") throw new Error("not ok");
+    const { count, bytes } = plan.data as { count: number; bytes: number };
+    const s = scan.data as { scanned: number; skipped: number; failed: number };
+    expect(count).toBe(s.scanned + s.skipped + s.failed);
+    expect(bytes).toBeGreaterThan(0);
+  });
+
+  test("the dungeon is identical before and after a scan", async () => {
+    const { ctx, posted } = makeCtx();
+    await send(ctx, posted, localRequest(1));
+    const before = await send(ctx, posted, { id: 2, type: "generate", seed: "s1" });
+    await send(ctx, posted, { id: 3, type: "scan", maxFiles: Infinity, maxBytes: Infinity });
+    const after = await send(ctx, posted, { id: 4, type: "generate", seed: "s1" });
+    if (before.type !== "ok" || after.type !== "ok") throw new Error("generate failed");
+    expect(JSON.stringify(after.data)).toBe(JSON.stringify(before.data));
+    expect(JSON.stringify(ctx.state.dungeon)).toBe(JSON.stringify(before.data));
+  });
+
+  test("scan before any load -> no_source", async () => {
+    const { ctx, posted } = makeCtx();
+    expect(await send(ctx, posted, { id: 1, type: "scan", maxFiles: 1, maxBytes: 1 })).toMatchObject({ type: "error", code: "no_source" });
+  });
+});
+
+describe("worker handle: GitHub scan", () => {
+  const SRC = { kind: "github", owner: "o", repo: "r", sha: SHA, ref: "main" } as const;
+  const fileCount = 40;
+  const entries = Array.from({ length: fileCount }, (_, i) => ({ path: `src/f${String(i).padStart(2, "0")}.ts`, kind: "file" as const, size: 10 }));
+
+  /**
+   * A fake raw.githubusercontent.com. Each request waits on `gate` (or a millisecond), tracks how many
+   * are in flight, honours the abort signal, and answers with a TODO line (or the status `failAt` picks).
+   */
+  function fakeRaw(opts: { gate?: Promise<void>; failAt?: (n: number) => number | null } = {}) {
+    const urls: string[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const n = urls.push(String(input));
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const sig = init?.signal;
+          if (sig?.aborted) return reject(new Error("aborted"));
+          sig?.addEventListener("abort", () => reject(new Error("aborted")));
+          void (opts.gate ?? new Promise<void>((r) => setTimeout(r, 1))).then(() => resolve());
+        });
+      } finally {
+        inFlight--;
+      }
+      const status = opts.failAt?.(n) ?? null;
+      if (status !== null) return new Response("no", { status });
+      return new Response("line one\n// TODO fix\n");
+    }) as typeof fetch;
+    return { fetchFn, urls, maxInFlight: () => maxInFlight };
+  }
+
+  /** A context whose state already holds a GitHub tree (the load itself is covered elsewhere). */
+  function githubCtx(fetchFn: typeof fetch) {
+    const made = makeCtx(fetchFn);
+    made.ctx.state.tree = normalize(entries, SRC);
+    return made;
+  }
+
+  test("requests at most maxFiles URLs and never more than 6 at once; results arrive in batches", async () => {
+    const raw = fakeRaw();
+    const { ctx, posted } = githubCtx(raw.fetchFn);
+    const res = await send(ctx, posted, { id: 1, type: "scan", maxFiles: 30, maxBytes: 1e9 });
+    expect(res).toMatchObject({ type: "ok", data: { scanned: 30, skipped: 0, failed: 0 } });
+    expect(raw.urls).toHaveLength(30);
+    expect(new Set(raw.urls).size).toBe(30);
+    expect(raw.maxInFlight()).toBeLessThanOrEqual(6);
+    expect(raw.maxInFlight()).toBeGreaterThan(1); // it really is concurrent
+    expect(raw.urls[0]).toMatch(/^https:\/\/raw\.githubusercontent\.com\/o\/r\//);
+    expect(posted.filter((r) => r.type === "scanUpdate").length).toBeGreaterThanOrEqual(2); // every 25 files, then the rest
+    expect(Object.keys(updates(posted))).toHaveLength(30);
+  });
+
+  test("the byte budget limits what is downloaded", async () => {
+    const raw = fakeRaw();
+    const { ctx, posted } = githubCtx(raw.fetchFn);
+    await send(ctx, posted, { id: 1, type: "scan", maxFiles: 1000, maxBytes: 100 }); // 10 files of 10 bytes
+    expect(raw.urls).toHaveLength(10);
+  });
+
+  test("cancel stops new requests, aborts the ones in flight and replies cancelled", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const raw = fakeRaw({ gate });
+    const { ctx, posted } = githubCtx(raw.fetchFn);
+    const done = handle({ id: 1, type: "scan", maxFiles: 40, maxBytes: 1e9 }, ctx);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(raw.urls).toHaveLength(6); // the pool is full and waiting
+    await handle({ id: 2, type: "cancel", target: 1 }, ctx);
+    release();
+    await done;
+    expect(raw.urls).toHaveLength(6); // nothing new started
+    const final = posted.filter((r) => r.id === 1 && (r.type === "ok" || r.type === "error")).at(-1);
+    expect(final).toMatchObject({ type: "error", code: "cancelled" });
+  });
+
+  test("cancel keeps the results gathered so far", async () => {
+    const raw = fakeRaw();
+    const { ctx, posted } = githubCtx(raw.fetchFn);
+    const done = handle({ id: 1, type: "scan", maxFiles: 40, maxBytes: 1e9 }, ctx);
+    // Wait until the first flush (25 files) has been posted, then cancel.
+    while (!posted.some((r) => r.type === "scanUpdate")) await new Promise((r) => setTimeout(r, 2));
+    await handle({ id: 2, type: "cancel", target: 1 }, ctx);
+    await done;
+    expect(posted.filter((r) => r.id === 1 && r.type === "error").at(-1)).toMatchObject({ code: "cancelled" });
+    expect(Object.keys(ctx.state.scan).length).toBeGreaterThanOrEqual(25);
+    expect(Object.keys(ctx.state.scan).length).toBeLessThan(40);
+  });
+
+  test("a 429 stops the scan cleanly: partial results first, then rate_limited with the count", async () => {
+    const raw = fakeRaw({ failAt: (n) => (n === 8 ? 429 : null) });
+    const { ctx, posted } = githubCtx(raw.fetchFn);
+    const res = await send(ctx, posted, { id: 1, type: "scan", maxFiles: 40, maxBytes: 1e9 });
+    expect(res).toMatchObject({ type: "error", code: "rate_limited" });
+    const message = res.type === "error" ? res.message : "";
+    expect(message).toMatch(/^GitHub content limit reached — scanned \d+ of 40 files\.$/);
+    expect(raw.urls.length).toBeLessThan(40); // it stopped starting requests
+    const scanned = Object.keys(updates(posted)).length;
+    expect(scanned).toBeGreaterThan(0);
+    expect(message).toContain(`scanned ${scanned} of`);
+    // The partial results were posted before the error and are kept in the state.
+    const errorAt = posted.findIndex((r) => r.type === "error");
+    expect(posted.slice(errorAt).some((r) => r.type === "scanUpdate")).toBe(false);
+    expect(Object.keys(ctx.state.scan)).toHaveLength(scanned);
+  });
+
+  test("a 403 also stops the scan; a 404 only skips that file", async () => {
+    const forbidden = githubCtx(fakeRaw({ failAt: (n) => (n === 3 ? 403 : null) }).fetchFn);
+    expect(await send(forbidden.ctx, forbidden.posted, { id: 1, type: "scan", maxFiles: 40, maxBytes: 1e9 })).toMatchObject({
+      type: "error",
+      code: "rate_limited",
+    });
+
+    const missing = githubCtx(fakeRaw({ failAt: (n) => (n === 3 ? 404 : null) }).fetchFn);
+    const res = await send(missing.ctx, missing.posted, { id: 1, type: "scan", maxFiles: 40, maxBytes: 1e9 });
+    expect(res).toMatchObject({ type: "ok", data: { scanned: 39, failed: 1 } });
+  });
+
+  test("scanPlan for GitHub reports count and bytes within the limits", async () => {
+    const { ctx, posted } = githubCtx(fakeRaw().fetchFn);
+    const res = await send(ctx, posted, { id: 1, type: "scanPlan", maxFiles: 25, maxBytes: 1e9 });
+    expect(res).toEqual({ id: 1, type: "ok", data: { count: 25, bytes: 250 } });
   });
 });

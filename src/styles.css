@@ -588,3 +588,49 @@ body.dragging #app {
 .fog-percent {
   white-space: nowrap;
 }
+
+/* Content scan: status chip in the top bar and the GitHub consent banner */
+.scan-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  color: #f0e6d6;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.scan-chip[hidden],
+.scan-banner[hidden],
+.scan-cancel[hidden] {
+  display: none;
+}
+.scan-cancel {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.8rem;
+}
+.scan-banner {
+  position: absolute;
+  top: 3.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  max-width: 90vw;
+  padding: 0.5rem 0.75rem;
+  background: var(--panel-bg);
+  border: 1px solid #f2c866;
+  border-radius: 6px;
+  color: #f0e6d6;
+  font-size: 0.9rem;
+  pointer-events: auto;
+}
+@media (max-width: 719px) {
+  .scan-chip {
+    font-size: 0.75rem;
+  }
+}

@@ -20,7 +20,12 @@ export type Req = { id: number } & (
   // Signals for the current tree and scan; `now` is passed in so the computation stays deterministic.
   // `labyrinthNames` must match the list given to `generate` (default list when omitted).
   | { type: "features"; now: number; labyrinthNames?: readonly string[] }
-  | { type: "scan"; maxFiles: number; maxBytes: number }
+  // Reads files for TODO tags and posts `scanUpdate` batches. Local sources: every text file up to 2 MB
+  // (pass Infinity for the limits); GitHub: at most maxFiles / maxBytes, 6 downloads at a time.
+  // `labyrinthNames` must match the list given to `generate`.
+  | { type: "scan"; maxFiles: number; maxBytes: number; labyrinthNames?: readonly string[] }
+  // What `scan` with the same arguments would read (for the "Scan up to N files?" prompt).
+  | { type: "scanPlan"; maxFiles: number; maxBytes: number; labyrinthNames?: readonly string[] }
   // Aborts the in-flight request whose id is `target`.
   | { type: "cancel"; target: number }
 );
@@ -54,3 +59,7 @@ export type FileChamberData = {
 };
 /** Features keyed by file path (labyrinths: by folder path), plus repo-wide notes such as "no tests found". */
 export type FeaturesData = { features: Record<string, Feature[]>; notes: string[] };
+/** Reply to `scanPlan`: how many files and bytes the scan would read. */
+export type ScanPlanData = { count: number; bytes: number };
+/** Final reply to `scan`: files read and scanned / skipped as binary / that could not be read. */
+export type ScanSummary = { scanned: number; skipped: number; failed: number };

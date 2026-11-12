@@ -8,14 +8,38 @@ import { generateFileChamber, generateRoomInterior } from "../generator/interior
 import { fetchRaw, GithubError, loadGithubTree, parseGithubInput } from "../scanner/github";
 import type { LocalFiles } from "../scanner/local";
 import { normalize } from "../scanner/normalize";
-import { BINARY_EXTS, isBinary, scanText, type FileScan, type ScanResults } from "../scanner/contentScan";
+import {
+  BINARY_EXTS,
+  isBinary,
+  LOCAL_MAX_FILE_BYTES,
+  scanText,
+  selectScanTargets,
+  type FileScan,
+  type ScanResults,
+} from "../scanner/contentScan";
 import { extractSymbols, langFromExt } from "../outline/outline";
 import { comparePaths } from "../core/paths";
 import { computeFeatures, roomNotes } from "../signals/signals";
-import type { FeaturesData, FileChamberData, LoadSummary, PathsData, Req, Res, RoomInteriorData } from "./protocol";
+import type {
+  FeaturesData,
+  FileChamberData,
+  LoadSummary,
+  PathsData,
+  Req,
+  Res,
+  RoomInteriorData,
+  ScanPlanData,
+  ScanSummary,
+} from "./protocol";
 
 /** Most file texts kept in memory at once (least recently used are dropped). */
 export const TEXT_CACHE_LIMIT = 50;
+/** Local scan: files read between two `scanUpdate` messages. */
+export const LOCAL_SCAN_BATCH = 50;
+/** GitHub scan: results are posted every this many files (and once more at the end). */
+export const GITHUB_SCAN_BATCH = 25;
+/** GitHub scan: downloads in flight at once. */
+export const GITHUB_SCAN_CONCURRENCY = 6;
 
 export type WorkerState = {
   tree: FileTree | null;
@@ -164,6 +188,126 @@ async function readText(id: number, path: string, ctx: Ctx): Promise<{ text: str
   return { text, binary: false };
 }
 
+type ScanReq = Extract<Req, { type: "scan" | "scanPlan" }>;
+
+/** The files a scan (or its plan) covers. Local folders: all text files up to 2 MB. GitHub: the bounded subset. */
+function scanTargets(tree: FileTree, req: ScanReq): string[] {
+  const opts: { maxFiles: number; maxBytes: number; maxFileBytes?: number } = { maxFiles: req.maxFiles, maxBytes: req.maxBytes };
+  if (tree.source.kind === "local") opts.maxFileBytes = LOCAL_MAX_FILE_BYTES;
+  return selectScanTargets(tree, opts, req.labyrinthNames);
+}
+
+function scanPlan(state: WorkerState, req: ScanReq): ScanPlanData {
+  if (!state.tree) throw new HandlerError("no_source", "Load a repository or folder first.");
+  const sizes = new Map(state.tree.nodes.map((n) => [n.path, n.size]));
+  const targets = scanTargets(state.tree, req);
+  return { count: targets.length, bytes: targets.reduce((sum, p) => sum + (sizes.get(p) ?? 0), 0) };
+}
+
+/**
+ * Reads the scan targets and posts TODO results as they come. The dungeon is never touched: results
+ * only land in `state.scan`, which feeds `features` and `fileChamber`.
+ *
+ * Local files are read in batches of 50 (one `scanUpdate` per batch). GitHub files are downloaded by a
+ * small pool of workers (6 at a time) with a `scanUpdate` every 25 files. A `cancel`, or loading another
+ * source, stops new work; a 429/403 from GitHub does the same but ends with a `rate_limited` error.
+ * Either way the results gathered so far are posted first.
+ */
+async function runScan(req: Extract<Req, { type: "scan" }>, ctx: Ctx): Promise<ScanSummary> {
+  const { state } = ctx;
+  const tree = state.tree;
+  if (!tree) throw new HandlerError("no_source", "Load a repository or folder first.");
+  const targets = scanTargets(tree, req);
+  const total = targets.length;
+  const ac = new AbortController();
+  state.inflight.set(req.id, ac);
+
+  const summary: ScanSummary = { scanned: 0, skipped: 0, failed: 0 };
+  let batch: ScanResults = {}; // results not yet posted
+  let done = 0; // targets handled so far (scanned, skipped or failed)
+  let flushedAt = 0;
+  let limited = false; // GitHub said "too many requests"
+
+  // A newer load replaces the tree: this scan then belongs to a source that is gone.
+  const stopped = (): boolean => ac.signal.aborted || state.tree !== tree;
+
+  /** Merges the batch into the state, posts it, and reports progress. */
+  const flush = (): void => {
+    flushedAt = done;
+    if (state.tree !== tree) return;
+    if (Object.keys(batch).length > 0) {
+      Object.assign(state.scan, batch);
+      ctx.post({ id: req.id, type: "scanUpdate", results: batch });
+      batch = {};
+    }
+    ctx.post({ id: req.id, type: "progress", stage: "scan", done, total });
+  };
+
+  const record = (path: string, text: string): void => {
+    // A NUL byte early on means binary even when the extension looked like text.
+    if (text.slice(0, 8192).includes("\0")) {
+      summary.skipped++;
+      return;
+    }
+    batch[path] = scanText(text);
+    summary.scanned++;
+  };
+
+  const src = tree.source;
+  // GitHub requests carry the abort signal, and a 429/403 answer flags the rate limit.
+  const scanFetch: typeof fetch = async (input, init) => {
+    const res = await ctx.fetchFn(input, { ...init, signal: ac.signal });
+    if (res.status === 429 || res.status === 403) limited = true;
+    return res;
+  };
+
+  const scanOne = async (path: string): Promise<void> => {
+    if (stopped() || limited) return;
+    try {
+      if (src.kind === "local") {
+        const file = state.localFiles?.get(path);
+        if (!file) throw new Error("missing");
+        const head = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
+        if (isBinary(head)) summary.skipped++;
+        else record(path, await file.text());
+      } else {
+        record(path, await fetchRaw(src, path, scanFetch));
+      }
+    } catch {
+      // A cancel aborts in-flight downloads, and a rate limit fails the ones it catches: neither is the file's fault.
+      if (!stopped() && !limited) summary.failed++;
+    }
+    done++;
+  };
+
+  try {
+    if (src.kind === "local") {
+      for (let i = 0; i < total && !stopped(); i += LOCAL_SCAN_BATCH) {
+        await Promise.all(targets.slice(i, i + LOCAL_SCAN_BATCH).map(scanOne));
+        flush();
+      }
+    } else {
+      let next = 0;
+      const worker = async (): Promise<void> => {
+        while (!stopped() && !limited && next < total) {
+          await scanOne(targets[next++] as string);
+          if (done - flushedAt >= GITHUB_SCAN_BATCH) flush();
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(GITHUB_SCAN_CONCURRENCY, total) }, worker));
+      flush();
+    }
+  } finally {
+    state.inflight.delete(req.id);
+  }
+
+  if (stopped()) throw new HandlerError("cancelled", "Cancelled");
+  if (limited) {
+    throw new HandlerError("rate_limited", `GitHub content limit reached — scanned ${summary.scanned} of ${total} files.`);
+  }
+  return summary;
+}
+
 async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
   const { state } = ctx;
   switch (req.type) {
@@ -244,7 +388,10 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
     }
 
     case "scan":
-      throw new HandlerError("not_implemented", "Scanning is not implemented yet.");
+      return runScan(req, ctx);
+
+    case "scanPlan":
+      return scanPlan(state, req);
 
     case "cancel":
       state.inflight.get(req.target)?.abort();

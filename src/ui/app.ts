@@ -26,7 +26,7 @@ import { LoadGate } from "./loadGate";
 import { mountLinkTools, type LinkTools } from "./share";
 import { MINIMAP_SIZE, mountPanels } from "./panels";
 import { breadcrumbSegments, fileSignalRows, LEGEND_ENTRIES, roomSignalRows, type DetailsTarget } from "./panelsLogic";
-import { buildChamberView, buildInteriorView, buildOverviewView, type SceneView } from "./scenes";
+import { buildChamberView, buildInteriorView, buildOverviewView, overviewBadges, type SceneView } from "./scenes";
 import { openSearch, type SearchIndex, type SearchOverlay } from "./searchOverlay";
 
 /** Holding a movement key walks this many tiles per second. */
@@ -51,6 +51,18 @@ function startOver(): void {
 /** Fog of war settings from main.ts: where progress is saved, whether fog starts on, and who to tell when it is toggled (so the link follows). */
 export type FogOptions = { key: string; enabled: boolean; onToggle(on: boolean): void };
 
+/** What main.ts gets once the explorer's panels exist: places to put the scan controls, and the live signals feed. */
+export type ExplorerApi = {
+  /** The top bar's button group. */
+  toolbar: HTMLElement;
+  /** The overlay element the panels live in. */
+  layer: HTMLElement;
+  /** Status line + screen-reader announcement. */
+  say(text: string): void;
+  /** Replaces the signals (after a scan found more): glyphs and details update, the layout never does. */
+  setSignals(signals: FeaturesData): void;
+};
+
 /** What the panels need to know about the level a SceneView shows (the view itself holds only drawing data). */
 type ViewData =
   | { kind: "overview" }
@@ -71,12 +83,15 @@ export function showExplorer(
   client: WorkerClient,
   dungeon: Dungeon,
   repoName: string,
-  signals: FeaturesData = { features: {}, notes: [] },
+  initialSignals: FeaturesData = { features: {}, notes: [] },
   /** Seed controls and the Share button; omitted when only the map is needed. */
   link?: Omit<LinkTools, "say">,
   /** Fog of war; omitted = progress is tracked in memory only and fog starts off. */
   fogOpts?: FogOptions,
+  /** Called once the panels exist (main.ts mounts the scan controls and feeds new signals through it). */
+  onMounted?: (api: ExplorerApi) => void,
 ): () => void {
+  let signals = initialSignals; // replaced as a content scan finds more
   const canvas = document.createElement("canvas");
   canvas.className = "map-canvas";
   root.replaceChildren(canvas); // the canvas must be in the page before the renderer measures it
@@ -96,6 +111,8 @@ export function showExplorer(
   panels.setLegend(LEGEND_ENTRIES);
   const say = (text: string): void => panels.say(text);
   if (link) mountLinkTools(panels.toolbar, { ...link, say });
+  // (setSignals is a function declaration further down, so it can be handed out here.)
+  onMounted?.({ toolbar: panels.toolbar, layer: panels.layer, say, setSignals: (next) => setSignals(next) });
 
   // ---- fog of war: which overview rooms are explored, and what the fog hides ------------------
   // Progress is tracked even while fog is off, so switching it on shows what you have already seen.
@@ -164,6 +181,17 @@ export function showExplorer(
   /** The overview's place list; with fog on it holds only explored rooms and the passages next to them. */
   const overviewItems = (): A11yItem[] => buildOverviewItems(dungeon, repoName, a11yHandlers, fogOn ? explored : null);
 
+  // What the details panel shows is remembered as a function so a scan can redraw it with fresh signal rows.
+  let detailsOf: (() => [DetailsTarget, [string, string][]] | null) | null = null;
+  const showDetailsOf = (fn: () => [DetailsTarget, [string, string][]] | null): void => {
+    detailsOf = fn;
+    refreshDetails();
+  };
+  const refreshDetails = (): void => {
+    const d = detailsOf?.();
+    if (d) panels.showDetails(d[0], d[1]);
+  };
+
   /** Rebuilds breadcrumb, places list, details and code view for the level on screen. */
   const refreshPanels = (): void => {
     const levels = [...state.stack.map((s) => s.level), state.level];
@@ -173,17 +201,20 @@ export function showExplorer(
     if (data.kind === "overview") {
       items = overviewItems();
       const entrance = dungeon.rooms.find((r) => r.kind === "entrance");
-      if (entrance) panels.showDetails(roomTarget(entrance), roomRows(entrance));
+      showDetailsOf(() => (entrance ? [roomTarget(entrance), roomRows(entrance)] : null));
       panels.clearCode();
     } else if (data.kind === "room") {
       items = buildInteriorItems(data.interior, a11yHandlers);
       const room = roomById.get(data.interior.roomId);
-      if (room) panels.showDetails(roomTarget(room), roomRows(room));
+      showDetailsOf(() => (room ? [roomTarget(room), roomRows(room)] : null));
       panels.clearCode();
     } else {
       items = buildChamberItems(data.chamber, a11yHandlers);
-      const target = fileTarget(data.chamber.path);
-      if (target) panels.showDetails(target, fileRows(data.chamber.path));
+      const path = data.chamber.path;
+      showDetailsOf(() => {
+        const target = fileTarget(path);
+        return target ? [target, fileRows(path)] : null;
+      });
       if (data.binary) panels.showCodeMessage(data.chamber.path, "Binary file — no preview.");
       else panels.showCode(data.chamber.path, data.text);
     }
@@ -345,19 +376,42 @@ export function showExplorer(
   /** Shows the details of the folder / file under the player (what "select" means). */
   function select(path: string): void {
     say(`Selected ${path || repoName}`);
-    let target: DetailsTarget | null = null;
-    let rows: [string, string][] = [];
     if (state.level.kind === "overview") {
       const room = dungeon.rooms.find((r) => r.folders.includes(path));
-      if (room) {
-        target = roomTarget(room);
-        rows = roomRows(room);
-      }
+      if (room) showDetailsOf(() => [roomTarget(room), roomRows(room)]);
     } else {
-      target = fileTarget(path);
-      rows = fileRows(path);
+      showDetailsOf(() => {
+        const target = fileTarget(path);
+        return target ? [target, fileRows(path)] : null;
+      });
     }
-    if (target) panels.showDetails(target, rows);
+  }
+
+  /**
+   * New signals from a running scan. Only the glyph layers and the details rows are rebuilt: the grids,
+   * lookups and labels of every level stay as they are, so nothing can move.
+   */
+  function setSignals(next: FeaturesData): void {
+    signals = next;
+    for (const view of views) {
+      const data = viewData.get(view);
+      if (!data) continue;
+      if (view === overview) {
+        // Keep the labyrinth glyphs, replace the room badges.
+        view.entities = [...view.entities.filter((e) => e.kind === "labyrinth"), ...overviewBadges(dungeon, signals.features)];
+      } else if (data.kind === "room") {
+        view.entities = buildInteriorView(data.interior, signals.features).entities;
+      } else if (data.kind === "file") {
+        view.entities = buildChamberView(data.chamber, signals.features[data.chamber.path] ?? []).entities;
+      }
+    }
+    if (current() === overview) {
+      fogStamp = null; // the fog filter works on the entity list: apply it to the new one
+      syncFog();
+    } else {
+      renderer.setOverlays(current().entities, current().labels);
+    }
+    refreshDetails();
   }
 
   /** Shows the file's code at `line`. Only meaningful inside the file's chamber, where its text is loaded. */

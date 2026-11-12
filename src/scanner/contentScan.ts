@@ -1,7 +1,7 @@
 // Content scanning: TODO/FIXME tags, binary detection, and choosing which files to scan.
 // Deterministic: no randomness or clock.
 import { comparePaths } from "../core/paths";
-import { isInLabyrinth } from "../core/labyrinths";
+import { DEFAULT_LABYRINTHS, isInLabyrinth } from "../core/labyrinths";
 import type { FileNode, FileTree } from "../core/types";
 import { langFromExt } from "../outline/outline";
 
@@ -60,15 +60,26 @@ export function isProbablyText(node: FileNode): boolean {
   return node.type === "file" && !BINARY_EXTS.has(node.ext);
 }
 
+/** Local folders: text files up to this size are scanned (no count cap; the files are already on this machine). */
+export const LOCAL_MAX_FILE_BYTES = 2 * 1024 * 1024;
+/** GitHub repos: the bounded scan the user approves (every file is a download). */
+export const GITHUB_SCAN_LIMITS = { maxFiles: 300, maxBytes: 20 * 1024 * 1024 } as const;
+
 /**
  * Chooses a bounded, deterministic subset of files to scan.
- * Candidates: probable-text files outside labyrinth folders.
+ * Candidates: probable-text files outside labyrinth folders (`labyrinthNames`, default list when omitted),
+ * and, when `maxFileBytes` is given, no larger than that.
  * Order: outlined-language files first, then larger first, then by path.
  * Budget rule: stop once `maxFiles` are taken, but a single file that does not fit in the
  * remaining byte budget is SKIPPED (not a stopper), so smaller files after it can still fit.
  */
-export function selectScanTargets(tree: FileTree, opts: { maxFiles: number; maxBytes: number }): string[] {
-  const candidates = tree.nodes.filter((n) => isProbablyText(n) && !isInLabyrinth(n.path));
+export function selectScanTargets(
+  tree: FileTree,
+  opts: { maxFiles: number; maxBytes: number; maxFileBytes?: number },
+  labyrinthNames: readonly string[] = DEFAULT_LABYRINTHS,
+): string[] {
+  const maxFile = opts.maxFileBytes ?? Infinity;
+  const candidates = tree.nodes.filter((n) => isProbablyText(n) && n.size <= maxFile && !isInLabyrinth(n.path, labyrinthNames));
   candidates.sort((a, b) => {
     const la = langFromExt(a.ext) !== null ? 0 : 1;
     const lb = langFromExt(b.ext) !== null ? 0 : 1;

@@ -66,6 +66,33 @@ export function strongestFeature(fs: readonly Feature[]): Feature | null {
 const none = { at: (): null => null, chamberAt: (): null => null, roomAt: (): null => null };
 
 /**
+ * The room badges of the overview: each file's features go to the room that owns its folder (annex
+ * folders included), and a room shows one glyph, the strongest among its files. Split out so a running
+ * scan can refresh the badges without rebuilding the map.
+ */
+export function overviewBadges(dungeon: Dungeon, features: Record<string, Feature[]>): Entity[] {
+  const entities: Entity[] = [];
+  const roomOfFolder = new Map<string, number>();
+  dungeon.rooms.forEach((room, i) => {
+    for (const folder of room.folders) roomOfFolder.set(folder, i);
+  });
+  const best = new Map<number, Feature>();
+  for (const [path, fs] of Object.entries(features)) {
+    const i = roomOfFolder.get(dirname(path));
+    const f = strongestFeature(fs);
+    if (i === undefined || f === null) continue;
+    const prev = best.get(i);
+    if (prev === undefined || badgeRank(f) < badgeRank(prev)) best.set(i, f);
+  }
+  for (const [i, f] of best) {
+    const room = dungeon.rooms[i];
+    if (!room || room.kind === "labyrinth") continue;
+    entities.push(featureEntity(f, room.rect.x + 1, room.rect.y + 1)); // top-left floor cell (rect includes the wall ring)
+  }
+  return entities;
+}
+
+/**
  * Level 1. Labels sit above each room; labyrinths get a maze glyph. A room that holds files with
  * signals shows one badge (the strongest signal among its files) on its top-left floor cell.
  */
@@ -84,24 +111,7 @@ export function buildOverviewView(dungeon: Dungeon, repoName: string, features: 
     return { roomId: room.id, folder, labyrinth: room.kind === "labyrinth", center };
   });
 
-  // Badges: each file's features go to the room that owns its folder (annex folders included).
-  const roomOfFolder = new Map<string, number>();
-  dungeon.rooms.forEach((room, i) => {
-    for (const folder of room.folders) roomOfFolder.set(folder, i);
-  });
-  const best = new Map<number, Feature>();
-  for (const [path, fs] of Object.entries(features)) {
-    const i = roomOfFolder.get(dirname(path));
-    const f = strongestFeature(fs);
-    if (i === undefined || f === null) continue;
-    const prev = best.get(i);
-    if (prev === undefined || badgeRank(f) < badgeRank(prev)) best.set(i, f);
-  }
-  for (const [i, f] of best) {
-    const room = dungeon.rooms[i];
-    if (!room || room.kind === "labyrinth") continue;
-    entities.push(featureEntity(f, room.rect.x + 1, room.rect.y + 1)); // top-left floor cell (rect includes the wall ring)
-  }
+  entities.push(...overviewBadges(dungeon, features));
 
   const entrance = dungeon.rooms.findIndex((r) => r.kind === "entrance");
   const spawn = { ...(infos[Math.max(0, entrance)]?.center ?? { x: 0, y: 0 }) };

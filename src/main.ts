@@ -6,8 +6,10 @@ import { GENERATOR_VERSION, type GenOptions } from "./generator/generate";
 import { bootPlan, defaultSeed, encodeLink, type LinkState } from "./link/link";
 import type { SourceRef } from "./core/types";
 import { LOCAL_LINK_NOTE, mountHome } from "./ui/home";
-import { showExplorer } from "./ui/app";
+import { showExplorer, type ExplorerApi } from "./ui/app";
 import { explorationKey } from "./ui/fog";
+import { ScanFlow } from "./ui/scanFlow";
+import { mountScanUi } from "./ui/scanUi";
 import { OLD_GENERATOR_NOTICE, showNotice } from "./ui/share";
 import { WorkerClient, WorkerError, type LoadSource } from "./worker/client";
 import type { FeaturesData } from "./worker/protocol";
@@ -57,11 +59,19 @@ if (app) {
     onLocal: (r) =>
       void run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }, pendingLocal ?? freshSettings()),
   });
-  client.onProgress((stage) => home.setProgress(stage));
+  // Scan progress belongs to the scan chip, not to the home screen's load progress.
+  client.onProgress((stage, done, total) => {
+    if (stage === "scan") scanFlow?.onProgress(done ?? 0, total ?? 0);
+    else home.setProgress(stage);
+  });
+  client.onScanUpdate((results) => scanFlow?.onUpdate(results));
 
   /** What is on screen now (needed to reseed without reloading anything). */
   let loaded: { name: string; source: SourceRef; signals: FeaturesData; settings: Settings } | null = null;
   let disposeExplorer: (() => void) | null = null;
+  /** The content scan of the repo on screen, and the explorer's handle for feeding it new signals. */
+  let scanFlow: ScanFlow | null = null;
+  let explorerApi: ExplorerApi | null = null;
   let busy = false;
 
   /** Shows the explorer for `dungeon` and writes the matching link to the address bar. */
@@ -81,6 +91,11 @@ if (app) {
         loaded = { ...loaded, settings: { ...loaded.settings, fog } };
         history.replaceState(null, "", encodeLink(linkStateOf(loaded.source, loaded.settings)));
       },
+    }, (api) => {
+      // (Re)mount the scan chip / banner in the new explorer; the running scan carries on.
+      explorerApi = api;
+      const flow = scanFlow;
+      if (flow) flow.attach(mountScanUi(api.toolbar, api.layer, flow.handlers), api.say);
     });
   }
 
@@ -89,6 +104,8 @@ if (app) {
     busy = true;
     home.clearError();
     home.setBusy(true);
+    scanFlow?.dispose(); // a new source cancels the old scan
+    scanFlow = null;
     try {
       const summary = await client.load(source);
       const dungeon = await client.generate(settings.seed, genOptions(settings));
@@ -97,7 +114,19 @@ if (app) {
       const name = summary.source.kind === "github" ? summary.source.repo : summary.source.name;
       home.destroy();
       loaded = { name, source: summary.source, signals, settings };
+      const flow = new ScanFlow({
+        client,
+        kind: summary.source.kind,
+        labyrinthNames: settings.lab,
+        // Keep the latest signals so a reroll (which rebuilds the explorer) starts from them.
+        onSignals: (next) => {
+          if (loaded) loaded = { ...loaded, signals: next };
+          explorerApi?.setSignals(next);
+        },
+      });
+      scanFlow = flow;
       show(dungeon, loaded);
+      void flow.begin(); // local: scans now; GitHub: asks first
       if (settings.gv !== GENERATOR_VERSION) showNotice(root, OLD_GENERATOR_NOTICE);
     } catch (e) {
       home.setProgress(null);

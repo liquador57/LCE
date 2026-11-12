@@ -101,4 +101,15 @@ describe("selectScanTargets", () => {
     );
     expect(selectScanTargets(t, { maxFiles: 5, maxBytes: 100 })).toEqual(["a.ts", "b.ts"]);
   });
+  test("labyrinthNames override: a custom folder is excluded and node_modules is no longer special", () => {
+    const t = tree();
+    const custom = selectScanTargets(t, { maxFiles: 1000, maxBytes: 1e9 }, ["util"]);
+    expect(custom.some((p) => p.startsWith("src/util/"))).toBe(false);
+    expect(custom).toContain("node_modules/left-pad/index.js");
+  });
+  test("maxFileBytes drops files above the per-file cap", () => {
+    const picked = selectScanTargets(tree(), { maxFiles: 1000, maxBytes: 1e9, maxFileBytes: 150 });
+    expect(picked).not.toContain("src/util/strings.ts"); // 237 bytes
+    expect(picked).toContain("src/app/main.ts");
+  });
 });
