@@ -79,8 +79,12 @@ export function parseGithubInput(input: string): Parsed | { error: string } {
 
 const defaultFetch: typeof fetch = (input, init) => fetch(input, init);
 
-/** Turns a failed response into the right GithubError. */
-function errorFor(res: Response): GithubError {
+/**
+ * Turns a failed response into the right GithubError. `askedForRef` is true while resolving a ref
+ * (branch, tag or commit): a 404 there may mean the ref is wrong rather than the repository, and the
+ * message says so; the UI words its sentence from it.
+ */
+function errorFor(res: Response, askedForRef = false): GithubError {
   const limited =
     (res.status === 403 || res.status === 429) && res.headers.get("x-ratelimit-remaining") === "0";
   if (limited) {
@@ -95,7 +99,10 @@ function errorFor(res: Response): GithubError {
   // 403 without a spent rate limit is how GitHub answers for private repos.
   if (res.status === 403) return new GithubError("not_found", "Repository not found or private");
   if (res.status === 404 || res.status === 422) {
-    return new GithubError("not_found", "Repository or ref not found");
+    return new GithubError(
+      "not_found",
+      askedForRef ? "Repository or ref not found" : "Repository not found or private",
+    );
   }
   return new GithubError("bad_response", `Unexpected response from GitHub (${res.status})`);
 }
@@ -175,7 +182,7 @@ export async function loadGithubTree(
       ref = ref.slice(0, slash);
       continue;
     }
-    throw errorFor(res);
+    throw errorFor(res, true);
   }
   if (!/^[0-9a-f]{40}$/.test(sha)) {
     throw new GithubError("bad_response", "GitHub returned an invalid commit SHA");

@@ -128,6 +128,16 @@ describe("loadGithubTree", () => {
     const b = fakeFetch({ [API]: { status: 404 } });
     await expect(loadGithubTree({ owner: "o", repo: "r" }, b.fn)).rejects.toMatchObject({
       code: "not_found",
+      message: "Repository not found or private",
+    });
+  });
+
+  test("a missing ref is reported as a ref problem (the UI words it differently)", async () => {
+    // The repo exists (default-branch lookup would be fine) but the branch does not.
+    const { fn } = fakeFetch({ [API]: { body: repoJson } });
+    await expect(loadGithubTree({ owner: "o", repo: "r", ref: "nope" }, fn)).rejects.toMatchObject({
+      code: "not_found",
+      message: "Repository or ref not found",
     });
   });
 

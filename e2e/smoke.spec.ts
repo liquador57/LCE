@@ -145,6 +145,16 @@ test("a repo that does not exist shows the not-found message", async ({ page }) 
   expect([...hosts].filter((h) => !ALLOWED_HOSTS.includes(h))).toEqual([]);
 });
 
+test("a missing branch or tag says the ref may be wrong", async ({ page }) => {
+  await page.route("https://api.github.com/**", (route: Route) =>
+    route.fulfill({ status: 404, headers: CORS, contentType: "application/json", body: "{}" }),
+  );
+  await submitRepo(page, "nope/nope@no-such-branch");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Repository or ref not found (or the repository is private).",
+  );
+});
+
 test("a spent rate limit shows the reset time and the local-clone hint", async ({ page }) => {
   await page.route("https://api.github.com/**", (route: Route) =>
     route.fulfill({
