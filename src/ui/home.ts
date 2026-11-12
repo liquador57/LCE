@@ -7,7 +7,9 @@ import {
   readFileList,
   type LocalResultWithRoot,
 } from "../scanner/local";
+import { WORKER_FAILED_MESSAGE } from "../worker/client";
 import type { ProgressStage } from "../worker/protocol";
+import { mountContrastToggle } from "./theme";
 
 export const PRIVACY_LINE = "Your folder is read in this browser and never uploaded.";
 /** Shown on a `#src=local` link: the link cannot carry the folder, so the user must drop it again. */
@@ -17,6 +19,8 @@ const NOT_A_FOLDER = "Drop a folder (not individual files).";
 export type HomeHandlers = {
   onGithub(input: string): void;
   onLocal(result: LocalResultWithRoot): void;
+  /** The Cancel button shown while a GitHub repo loads. */
+  onCancel(): void;
 };
 
 export type Home = {
@@ -25,8 +29,8 @@ export type Home = {
   clearError(): void;
   /** An extra line under the privacy line (e.g. what a local-folder link needs). */
   setNote(text: string): void;
-  /** Disables the inputs while a load is running. */
-  setBusy(busy: boolean): void;
+  /** Disables the inputs while a load is running; `cancellable` also shows the Cancel button. */
+  setBusy(busy: boolean, cancellable?: boolean): void;
   destroy(): void;
 };
 
@@ -46,11 +50,14 @@ export function describeError(code: string, message: string, resetAt?: number): 
       const when =
         resetAt === undefined
           ? "later"
-          : new Date(resetAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+          : // hourCycle "h23" (not hour12: false, which some browsers print as "24:05" just after midnight).
+            new Date(resetAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
       return `GitHub rate limit reached. Try again after ${when}, or drop a local clone of the repo.`;
     }
     case "network":
       return "Network error — check your connection.";
+    case "worker_failed":
+      return WORKER_FAILED_MESSAGE;
     default:
       // bad_input carries the parser's own message; unknown codes show theirs too.
       return message;
@@ -90,6 +97,9 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
   const note = el("p", { className: "link-note", hidden: true });
   const progress = el("p", { className: "progress" });
   progress.setAttribute("aria-live", "polite");
+  const cancel = el("button", { type: "button", className: "cancel-load", textContent: "Cancel", hidden: true });
+  cancel.addEventListener("click", () => handlers.onCancel());
+  const contrast = mountContrastToggle("");
   const errorBox = el("p", { className: "error", hidden: true });
   errorBox.setAttribute("role", "alert");
 
@@ -105,7 +115,9 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
     el("p", { className: "privacy" }, PRIVACY_LINE),
     note,
     progress,
+    cancel,
     errorBox,
+    contrast.button,
   );
   root.replaceChildren(panel);
 
@@ -197,10 +209,16 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
       note.textContent = text;
       note.hidden = text === "";
     },
-    setBusy(busy) {
+    setBusy(busy, cancellable = false) {
+      const hadFocus = document.activeElement === cancel;
       input.disabled = explore.disabled = choose.disabled = busy;
+      cancel.hidden = !(busy && cancellable);
+      // The Cancel button vanishes when the load ends; hand focus to the input instead of dropping it on <body>.
+      if (hadFocus && cancel.hidden) input.focus();
+      else if (!cancel.hidden) cancel.focus(); // the inputs just got disabled: keep keyboard focus somewhere useful
     },
     destroy() {
+      contrast.dispose();
       window.removeEventListener("dragenter", onDragEnter);
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("dragleave", onDragLeave);

@@ -126,6 +126,10 @@ export function mountLinkTools(toolbar: HTMLElement, tools: LinkTools): void {
   toolbar.prepend(seedLabel, reroll, shareWrap);
 }
 
+/** Shown on the map when GitHub cut the file tree short (very large repos). */
+export const TRUNCATED_NOTICE =
+  "GitHub returned a partial file tree (the repo is very large). Some files are missing from this map.";
+
 /** A dismissible banner under the top bar (used for the older-generator warning). */
 export function showNotice(host: HTMLElement, text: string): void {
   const note = el("div", "link-notice");

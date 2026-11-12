@@ -8,6 +8,9 @@ import {
   formatSize,
   roomSignalRows,
   sliceCode,
+  clipLine,
+  lineBeyondMessage,
+  LINE_CHAR_LIMIT,
   CODE_LINE_LIMIT,
   LEGEND_ENTRIES,
 } from "../../src/ui/panelsLogic";
@@ -138,5 +141,43 @@ describe("signal rows", () => {
       ["Monster", "No matching test file found by name (e.g. a.test.ts)."],
     ]);
     expect(fileSignalRows([], node)).toEqual([]);
+  });
+});
+
+describe("clipLine", () => {
+  test("short lines are untouched", () => {
+    expect(clipLine("const a = 1;")).toBe("const a = 1;");
+    expect(clipLine("x".repeat(LINE_CHAR_LIMIT))).toBe("x".repeat(LINE_CHAR_LIMIT));
+  });
+  test("a long line is cut to the limit and ends with an ellipsis", () => {
+    const out = clipLine("x".repeat(LINE_CHAR_LIMIT + 500));
+    expect(out).toBe("x".repeat(LINE_CHAR_LIMIT) + "…");
+  });
+  test("never cuts a surrogate pair in half", () => {
+    // 1999 ASCII chars then an emoji (two UTF-16 units) straddling the limit.
+    const out = clipLine("x".repeat(LINE_CHAR_LIMIT - 1) + "😀" + "y".repeat(10));
+    expect(out).toBe("x".repeat(LINE_CHAR_LIMIT - 1) + "…");
+  });
+});
+
+describe("sliceCode caps each line", () => {
+  test("a minified one-line bundle is clipped", () => {
+    const slice = sliceCode("a".repeat(50_000) + "\nsecond");
+    expect(slice.lines[0]?.length).toBe(LINE_CHAR_LIMIT + 1);
+    expect(slice.lines[1]).toBe("second");
+  });
+});
+
+describe("lineBeyondMessage", () => {
+  const small = sliceCode("a\nb\nc");
+  const big = sliceCode(Array.from({ length: CODE_LINE_LIMIT + 10 }, (_, i) => `l${i}`).join("\n"));
+  test("null when the line is shown (or no line was asked for)", () => {
+    expect(lineBeyondMessage(undefined, big)).toBeNull();
+    expect(lineBeyondMessage(CODE_LINE_LIMIT, big)).toBeNull();
+    expect(lineBeyondMessage(2, small)).toBeNull();
+  });
+  test("names the line when it is past the rendered lines", () => {
+    expect(lineBeyondMessage(CODE_LINE_LIMIT + 1, big)).toBe("Line 5001 is beyond the first 5,000 lines shown.");
+    expect(lineBeyondMessage(9000, big)).toBe("Line 9000 is beyond the first 5,000 lines shown.");
   });
 });

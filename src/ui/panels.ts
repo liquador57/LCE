@@ -6,10 +6,11 @@
 // textContent, never innerHTML: a repo is untrusted input.
 
 import { GLYPHS } from "../render/glyphs";
-import { THEMES } from "../render/palette";
 import type { A11yItem } from "./a11y";
+import { currentTheme, mountContrastToggle, onThemeChange } from "./theme";
 import {
   describeTarget,
+  lineBeyondMessage,
   sliceCode,
   CODE_LINE_LIMIT,
   type BreadcrumbSegment,
@@ -25,6 +26,8 @@ export type PanelHandlers = {
   onBack(): void;
   /** A breadcrumb segment was clicked: go up to the level at this depth. */
   onJump(depth: number): void;
+  /** The "Help" button was pressed (the explorer opens the help overlay). */
+  onHelp(): void;
 };
 
 export interface Panels {
@@ -91,7 +94,11 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
   const toolbar = el("div", "toolbar");
   const panelToggle = button("tool-btn", "Details", () => toggleSidePanel());
   panelToggle.setAttribute("aria-controls", "side-panel");
-  toolbar.append(panelToggle);
+  const contrast = mountContrastToggle("tool-btn", true);
+  // A short "?" keeps the crowded top bar on one line; screen readers hear "Help (?)".
+  const helpBtn = button("tool-btn", "?", handlers.onHelp);
+  helpBtn.setAttribute("aria-label", "Help (?)");
+  toolbar.append(panelToggle, helpBtn, contrast.button);
   topbar.append(button("back-btn", "← New repo", handlers.onBack), crumbs, toolbar);
 
   // ---- accessibility list ---------------------------------------------------------------
@@ -114,10 +121,13 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
   const code = el("section", "code-view");
   code.setAttribute("aria-label", "Code view");
   const codeTitle = el("h2", "code-title", "Code");
+  // Shown under the title when a chest or trap points past the lines that are rendered.
+  const codeNote = el("p", "code-note");
+  codeNote.hidden = true;
   const codeBody = el("div", "code-body");
   codeBody.tabIndex = 0; // keyboard users can scroll the code with the arrow keys once it has focus
   codeBody.append(el("p", "panel-hint", "Enter a file and step on its lectern to read its code."));
-  code.append(codeTitle, codeBody);
+  code.append(codeTitle, codeNote, codeBody);
   side.append(details, code);
 
   // ---- legend, minimap, status line, announcer -------------------------------------------
@@ -145,6 +155,29 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
   }
   panelToggle.setAttribute("aria-expanded", String(!narrow));
 
+  // The legend glyphs are painted with the map's colours, so they are redrawn when the theme changes.
+  let legendEntries: readonly LegendEntry[] = [];
+  const stopThemeWatch = onThemeChange(() => drawLegend());
+  function drawLegend(): void {
+    const theme = currentTheme();
+    const list = el("ul", "legend-list");
+    for (const e of legendEntries) {
+      const li = el("li");
+      const c = el("canvas", "legend-glyph");
+      c.width = c.height = 24;
+      c.setAttribute("aria-hidden", "true");
+      const ctx = c.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = theme.floor; // the glyphs are drawn on a floor-colored swatch, as in the map
+        ctx.fillRect(0, 0, 24, 24);
+        GLYPHS[e.kind](ctx, theme, 0, 0, 24, e.tier);
+      }
+      li.append(c, el("span", undefined, e.label));
+      list.append(li);
+    }
+    legend.replaceChildren(el("h2", "legend-title", "Legend"), list);
+  }
+
   function announce(text: string): void {
     // Re-setting identical text would not be announced, so blank it first.
     announcer.textContent = "";
@@ -169,6 +202,10 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
     showCode(path, text, line) {
       codeTitle.textContent = path;
       const slice = sliceCode(text);
+      const beyond = lineBeyondMessage(line, slice);
+      codeNote.textContent = beyond ?? "";
+      codeNote.hidden = beyond === null;
+      if (beyond !== null) announce(beyond);
       const frag = document.createDocumentFragment();
       let target: HTMLElement | null = null;
       slice.lines.forEach((content, i) => {
@@ -192,11 +229,13 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
 
     showCodeMessage(path, message) {
       codeTitle.textContent = path;
+      codeNote.hidden = true;
       codeBody.replaceChildren(el("p", "panel-hint", message));
     },
 
     clearCode() {
       codeTitle.textContent = "Code";
+      codeNote.hidden = true;
       codeBody.replaceChildren(el("p", "panel-hint", "Enter a file and step on its lectern to read its code."));
     },
 
@@ -215,25 +254,14 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
     },
 
     setLegend(entries) {
-      const list = el("ul", "legend-list");
-      for (const e of entries) {
-        const li = el("li");
-        const c = el("canvas", "legend-glyph");
-        c.width = c.height = 24;
-        c.setAttribute("aria-hidden", "true");
-        const ctx = c.getContext("2d");
-        if (ctx) {
-          ctx.fillStyle = THEMES.default.floor; // the glyphs are drawn on a floor-colored swatch, as in the map
-          ctx.fillRect(0, 0, 24, 24);
-          GLYPHS[e.kind](ctx, THEMES.default, 0, 0, 24, e.tier);
-        }
-        li.append(c, el("span", undefined, e.label));
-        list.append(li);
-      }
-      legend.replaceChildren(el("h2", "legend-title", "Legend"), list);
+      legendEntries = entries;
+      drawLegend();
     },
 
     setA11yList(items) {
+      // If the keyboard focus is on a button of the old list, the rebuild would drop it on <body>
+      // (the button is removed). Hand it to the first button of the new list instead.
+      const hadFocus = placesList.contains(document.activeElement);
       placesList.replaceChildren(
         ...items.map((item) => {
           const li = el("li");
@@ -241,6 +269,7 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
           return li;
         }),
       );
+      if (hadFocus) (placesList.querySelector<HTMLElement>(".place-btn") ?? placesToggle).focus();
     },
 
     say(text) {
@@ -257,6 +286,8 @@ export function mountPanels(host: HTMLElement, handlers: PanelHandlers): Panels 
     },
     toggleSidePanel,
     destroy() {
+      stopThemeWatch();
+      contrast.dispose();
       layer.remove();
     },
   };

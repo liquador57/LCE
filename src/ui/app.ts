@@ -27,7 +27,9 @@ import { mountLinkTools, type LinkTools } from "./share";
 import { MINIMAP_SIZE, mountPanels } from "./panels";
 import { breadcrumbSegments, fileSignalRows, LEGEND_ENTRIES, roomSignalRows, type DetailsTarget } from "./panelsLogic";
 import { buildChamberView, buildInteriorView, buildOverviewView, overviewBadges, type SceneView } from "./scenes";
+import { openHelp, type HelpOverlay } from "./helpOverlay";
 import { openSearch, type SearchIndex, type SearchOverlay } from "./searchOverlay";
+import { currentTheme, onThemeChange } from "./theme";
 
 /** Holding a movement key walks this many tiles per second. */
 const STEPS_PER_SECOND = 12;
@@ -97,6 +99,8 @@ export function showExplorer(
   root.replaceChildren(canvas); // the canvas must be in the page before the renderer measures it
 
   const renderer = new Renderer(canvas);
+  renderer.setTheme(currentTheme()); // high contrast may already be on (saved choice or system setting)
+  const stopThemeWatch = onThemeChange(() => renderer.setTheme(currentTheme()));
   const overview = buildOverviewView(dungeon, repoName, signals.features);
   let state: ExplorerState = initialState(overview.grid, overview.spawn);
   const views: SceneView[] = [overview];
@@ -107,7 +111,7 @@ export function showExplorer(
   const roomById = new Map<string, Room>(dungeon.rooms.map((r) => [r.id, r]));
   const fileIndex = new Map<string, FileNode>(); // every file seen in a loaded room, for the details panel
 
-  const panels = mountPanels(root, { onBack: startOver, onJump: (depth) => jumpToDepth(depth) });
+  const panels = mountPanels(root, { onBack: startOver, onJump: (depth) => jumpToDepth(depth), onHelp: () => openHelpOverlay() });
   panels.setLegend(LEGEND_ENTRIES);
   const say = (text: string): void => panels.say(text);
   if (link) mountLinkTools(panels.toolbar, { ...link, say });
@@ -234,7 +238,7 @@ export function showExplorer(
     refreshPanels();
   };
   present();
-  say(`${repoName}: walk with WASD or the arrow keys, Enter to go in, / to search.`);
+  say(`${repoName}: walk with WASD or the arrow keys, Enter to go in, / to search, ? for help.`);
 
   /** Moves the camera to the player (snapping, so it is fine for prefers-reduced-motion too). */
   const follow = (): void => {
@@ -455,9 +459,19 @@ export function showExplorer(
   let searchIndex: SearchIndex | null = null;
   let overlay: SearchOverlay | null = null;
   let opening = false;
+  let helpOverlay: HelpOverlay | null = null;
+
+  /** `?` or the Help button: open the key list (a second `?` closes it, see helpOverlay.ts). */
+  function openHelpOverlay(): void {
+    if (helpOverlay || overlay) return;
+    stopHolding();
+    helpOverlay = openHelp(root, () => {
+      helpOverlay = null;
+    });
+  }
 
   async function openSearchOverlay(): Promise<void> {
-    if (overlay || opening || gate.busy) return;
+    if (overlay || opening || gate.busy || helpOverlay) return;
     opening = true;
     try {
       searchIndex ??= await client.paths();
@@ -624,8 +638,11 @@ export function showExplorer(
     // The code view can take focus so its text scrolls with the arrow keys: let it have them.
     if (cmd.type === "move" && e.target instanceof HTMLElement && e.target.closest(".code-body")) return;
     e.preventDefault(); // no page scroll on arrows, no history-back on Backspace, no quick-find on "/"
-    if (overlay) return;
+    if (overlay || helpOverlay) return;
     switch (cmd.type) {
+      case "help":
+        if (!e.repeat) openHelpOverlay();
+        return;
       case "zoom":
         renderer.camera.zoomAt(renderer.camera.viewW / 2, renderer.camera.viewH / 2, cmd.factor);
         renderer.invalidate();
@@ -680,6 +697,8 @@ export function showExplorer(
     cancelAnimationFrame(raf);
     stopHolding();
     overlay?.close();
+    helpOverlay?.close();
+    stopThemeWatch();
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("blur", stopHolding);

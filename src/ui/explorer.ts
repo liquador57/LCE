@@ -242,9 +242,10 @@ export type KeyCommand =
   | { type: "up" }
   | { type: "search" }
   | { type: "toggle"; what: "legend" | "minimap" | "fog" }
-  | { type: "zoom"; factor: number };
+  | { type: "zoom"; factor: number }
+  | { type: "help" };
 
-/** Keyboard map (spec section 7). ? is reserved for a later task and maps to nothing. */
+/** Keyboard map (spec section 7). */
 export function keyCommand(key: string): KeyCommand | null {
   switch (key.length === 1 ? key.toLowerCase() : key) {
     case "w":
@@ -273,6 +274,8 @@ export function keyCommand(key: string): KeyCommand | null {
       return { type: "toggle", what: "minimap" };
     case "f":
       return { type: "toggle", what: "fog" };
+    case "?":
+      return { type: "help" };
     case "+":
     case "=":
       return { type: "zoom", factor: 1.25 };

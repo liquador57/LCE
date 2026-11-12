@@ -13,6 +13,19 @@ describe("describeError", () => {
     expect(text).toMatch(/^GitHub rate limit reached\. Try again after \d{2}:\d{2}, or drop a local clone of the repo\.$/);
   });
 
+  test("rate_limited never prints 24:xx for the first minutes after midnight", () => {
+    const resetAt = new Date(2024, 0, 2, 0, 5).getTime(); // 00:05 local time
+    expect(describeError("rate_limited", "x", resetAt)).toContain("after 00:05,");
+  });
+
+  test("rate_limited without a reset time says later", () => {
+    expect(describeError("rate_limited", "x")).toContain("Try again after later");
+  });
+
+  test("a dead worker tells the user to reload", () => {
+    expect(describeError("worker_failed", "x")).toBe("Something went wrong loading the explorer. Reload the page.");
+  });
+
   test("other codes show the message", () => {
     expect(describeError("bad_input", "Enter a GitHub repo like owner/repo")).toBe("Enter a GitHub repo like owner/repo");
     expect(describeError("internal", "boom")).toBe("boom");

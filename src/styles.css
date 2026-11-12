@@ -1,7 +1,30 @@
+/* Default page colours. They equal UI_COLORS.default in src/render/palette.ts (a test checks this);
+   ui/theme.ts overwrites them there when the high-contrast theme is on. Nothing else in this file
+   uses a literal colour. */
+:root {
+  --lce-bg: #14110f;
+  --lce-fg: #f0e6d6;
+  --lce-muted: #c9bba6;
+  --lce-accent: #e0b25a;
+  --lce-gold: #f2c866;
+  --lce-border: #8c7f6c;
+  --lce-panel-bg: #181410;
+  --lce-btn-bg: #2a231d;
+  --lce-btn-fg: #f0e6d6;
+  --lce-primary-fg: #14110f;
+  --lce-input-bg: #1f1a16;
+  --lce-hover: #3a3025;
+  --lce-highlight: #4a3a1a;
+  --lce-error-bg: #3a1f1c;
+  --lce-error-fg: #ffd2cc;
+  --lce-error-border: #d9695f;
+  --lce-focus: #f2c866;
+}
+
 body {
   margin: 0;
-  background: #14110f;
-  color: #e8dfd0;
+  background: var(--lce-bg);
+  color: var(--lce-fg);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -25,7 +48,7 @@ body {
 }
 .tagline {
   margin: 0 0 1.5rem;
-  color: #c9bfae; /* about 9:1 on the dark background */
+  color: var(--lce-muted);
 }
 .row {
   display: flex;
@@ -37,25 +60,25 @@ body {
 }
 input[type="text"] {
   padding: 0.6rem 0.75rem;
-  border: 1px solid #6b5f50;
+  border: 1px solid var(--lce-border);
   border-radius: 6px;
-  background: #1f1a16;
+  background: var(--lce-input-bg);
   color: inherit;
   font: inherit;
 }
 button {
   padding: 0.6rem 1rem;
-  border: 1px solid #6b5f50;
+  border: 1px solid var(--lce-border);
   border-radius: 6px;
-  background: #2a231d;
-  color: inherit;
+  background: var(--lce-btn-bg);
+  color: var(--lce-btn-fg);
   font: inherit;
   cursor: pointer;
 }
 button.primary {
-  background: #e0b25a;
-  border-color: #e0b25a;
-  color: #14110f; /* dark on gold, about 9:1 */
+  background: var(--lce-accent);
+  border-color: var(--lce-accent);
+  color: var(--lce-primary-fg);
   font-weight: 600;
 }
 button:disabled,
@@ -63,31 +86,42 @@ input:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* Keyboard focus: a 3 px ring in a colour that contrasts with every background (3:1 or better; checked in
+   the palette test), plus a thin dark halo so it also shows on the gold primary button. */
 :focus-visible {
-  outline: 2px solid #e0b25a;
+  outline: 3px solid var(--lce-focus);
   outline-offset: 2px;
+  box-shadow: 0 0 0 1px var(--lce-bg);
+}
+/* Inside boxes that clip their children the ring is drawn inwards, or it would be cut off. */
+.places :focus-visible,
+.search-results :focus-visible,
+.code-body:focus-visible,
+.breadcrumb :focus-visible,
+.search-input:focus-visible {
+  outline-offset: -3px;
 }
 .divider {
   margin: 1rem 0;
-  color: #b3a995;
+  color: var(--lce-muted);
 }
 .privacy {
   margin: 1rem 0 0;
   font-size: 0.9rem;
-  color: #c9bfae;
+  color: var(--lce-muted);
 }
 .progress {
   min-height: 1.4em;
   margin: 1rem 0 0;
-  color: #e0b25a;
+  color: var(--lce-accent);
 }
 .error {
   margin: 0.5rem 0 0;
   padding: 0.6rem 0.75rem;
-  border: 1px solid #d9695f;
+  border: 1px solid var(--lce-error-border);
   border-radius: 6px;
-  background: #3a1f1c;
-  color: #ffd2cc; /* about 10:1 on the error background */
+  background: var(--lce-error-bg);
+  color: var(--lce-error-fg);
 }
 .error[hidden] {
   display: none;
@@ -95,9 +129,9 @@ input:disabled {
 
 /* Highlight while a folder is dragged over the page */
 body.dragging #app {
-  outline: 3px dashed #e0b25a;
+  outline: 3px dashed var(--lce-accent);
   outline-offset: -12px;
-  background: #1d1812;
+  background: var(--lce-panel-bg);
 }
 
 /* Overview map */
@@ -122,8 +156,6 @@ body.dragging #app {
   pointer-events: none;
   --side-w: 360px;
   --status-h: 2.2rem;
-  --panel-bg: rgba(24, 20, 16, 0.94);
-  --panel-border: #6b5f50;
 }
 .ui-layer > * {
   pointer-events: auto;
@@ -150,8 +182,8 @@ body.dragging #app {
   align-items: center;
   gap: 0.6rem;
   padding: 0.5rem 0.75rem;
-  background: var(--panel-bg);
-  border-bottom: 1px solid var(--panel-border);
+  background: var(--lce-panel-bg);
+  border-bottom: 1px solid var(--lce-border);
   pointer-events: auto;
 }
 .back-btn,
@@ -180,16 +212,16 @@ body.dragging #app {
   padding: 0.25rem 0.5rem;
   border: 0;
   background: transparent;
-  color: #f2c866; /* gold on the panel background, about 9:1 */
+  color: var(--lce-gold);
   font-family: ui-monospace, Consolas, monospace;
   font-size: 0.9rem;
 }
 .crumb[aria-current="location"] {
-  color: #f0e6d6;
+  color: var(--lce-fg);
   cursor: default;
 }
 .crumb-sep {
-  color: #c9bba6;
+  color: var(--lce-muted);
 }
 .toolbar {
   display: flex;
@@ -205,16 +237,16 @@ body.dragging #app {
   max-height: 38vh;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--lce-border);
   border-radius: 8px;
-  background: var(--panel-bg);
+  background: var(--lce-panel-bg);
   overflow: hidden;
 }
 .places-toggle {
   border: 0;
   border-radius: 0;
   text-align: left;
-  background: #2a231d;
+  background: var(--lce-btn-bg);
   font-weight: 600;
 }
 .places-toggle::after {
@@ -244,7 +276,7 @@ body.dragging #app {
   overflow-wrap: anywhere;
 }
 .place-btn:hover {
-  background: #3a3025;
+  background: var(--lce-hover);
 }
 
 /* Side panel: details on top, code below */
@@ -256,9 +288,9 @@ body.dragging #app {
   width: var(--side-w);
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--panel-border);
-  background: var(--panel-bg);
-  color: #f0e6d6;
+  border-left: 1px solid var(--lce-border);
+  background: var(--lce-panel-bg);
+  color: var(--lce-fg);
 }
 .panel-closed .side-panel {
   display: none;
@@ -268,7 +300,7 @@ body.dragging #app {
   max-height: 40%;
   overflow-y: auto;
   padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--panel-border);
+  border-bottom: 1px solid var(--lce-border);
 }
 .details-title,
 .code-title,
@@ -276,12 +308,12 @@ body.dragging #app {
   margin: 0 0 0.4rem;
   font-size: 0.95rem;
   font-family: ui-monospace, Consolas, monospace;
-  color: #f2c866;
+  color: var(--lce-gold);
   overflow-wrap: anywhere;
 }
 .details-note {
   margin: 0.4rem 0 0;
-  color: #f0e6d6;
+  color: var(--lce-fg);
 }
 .detail-rows {
   display: grid;
@@ -290,7 +322,7 @@ body.dragging #app {
   margin: 0.4rem 0 0;
 }
 .detail-rows dt {
-  color: #c9bba6;
+  color: var(--lce-muted);
 }
 .detail-rows dd {
   margin: 0;
@@ -325,20 +357,20 @@ body.dragging #app {
   width: 3.5em;
   padding-right: 0.8em;
   text-align: right;
-  color: #b3a995; /* about 7:1 on the panel background */
+  color: var(--lce-muted);
   user-select: none;
 }
 .code-line .lt {
   white-space: pre;
 }
 .code-line.hl {
-  background: #4a3a1a;
-  box-shadow: inset 3px 0 0 #f2c866;
+  background: var(--lce-highlight);
+  box-shadow: inset 3px 0 0 var(--lce-gold);
 }
 .panel-hint {
   margin: 0;
   padding: 0.5rem 1rem;
-  color: #c9bba6;
+  color: var(--lce-muted);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -348,9 +380,9 @@ body.dragging #app {
   left: 0.75rem;
   bottom: calc(var(--status-h) + 0.6rem);
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--lce-border);
   border-radius: 8px;
-  background: var(--panel-bg);
+  background: var(--lce-panel-bg);
   font-size: 0.85rem;
 }
 .legend-list {
@@ -373,9 +405,9 @@ body.dragging #app {
   position: absolute;
   right: calc(var(--side-w) + 0.75rem);
   bottom: calc(var(--status-h) + 0.6rem);
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--lce-border);
   border-radius: 4px;
-  background: #0b0c10;
+  background: var(--lce-bg);
   line-height: 0;
   cursor: crosshair;
 }
@@ -396,9 +428,9 @@ body.dragging #app {
   min-height: var(--status-h);
   box-sizing: border-box;
   padding: 0.45rem 0.9rem;
-  background: rgba(20, 16, 12, 0.94);
-  border-top: 1px solid var(--panel-border);
-  color: #f0e6d6;
+  background: var(--lce-panel-bg);
+  border-top: 1px solid var(--lce-border);
+  color: var(--lce-fg);
   font-size: 0.9rem;
   pointer-events: none; /* never blocks clicks on the map underneath */
 }
@@ -411,7 +443,7 @@ body.dragging #app {
     width: auto;
     height: 45vh;
     border-left: 0;
-    border-top: 1px solid var(--panel-border);
+    border-top: 1px solid var(--lce-border);
   }
   .minimap,
   .panel-closed .minimap {
@@ -447,23 +479,19 @@ body.dragging #app {
   max-height: 70vh;
   display: flex;
   flex-direction: column;
-  border: 1px solid #6b5f50;
+  border: 1px solid var(--lce-border);
   border-radius: 8px;
-  background: #1f1a16;
-  color: #f0e6d6;
+  background: var(--lce-input-bg);
+  color: var(--lce-fg);
   overflow: hidden;
 }
 .search-input {
   padding: 0.7rem 0.9rem;
   border: 0;
-  border-bottom: 1px solid #6b5f50;
+  border-bottom: 1px solid var(--lce-border);
   background: transparent;
   color: inherit;
   font: inherit;
-}
-.search-input:focus-visible {
-  outline: 2px solid #e0b25a;
-  outline-offset: -2px;
 }
 .search-results {
   margin: 0;
@@ -479,15 +507,15 @@ body.dragging #app {
   overflow-wrap: anywhere;
 }
 .search-results li.selected {
-  background: #3a3025;
+  background: var(--lce-hover);
 }
 .search-results li b {
-  color: #f2c866;
+  color: var(--lce-gold);
 }
 .search-results li.search-note {
   cursor: default;
   font-family: inherit;
-  color: #c9bba6;
+  color: var(--lce-muted);
 }
 
 /* Link tools (seed box, Reroll, Share) in the top bar */
@@ -498,7 +526,7 @@ body.dragging #app {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  color: #c9bba6;
+  color: var(--lce-muted);
   font-size: 0.85rem;
 }
 .seed-input {
@@ -520,10 +548,10 @@ body.dragging #app {
   gap: 0.5rem;
   width: min(22rem, 85vw);
   padding: 0.75rem;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
+  background: var(--lce-panel-bg);
+  border: 1px solid var(--lce-border);
   border-radius: 6px;
-  color: #f0e6d6;
+  color: var(--lce-fg);
   font-size: 0.9rem;
 }
 .share-popover[hidden] {
@@ -548,10 +576,10 @@ body.dragging #app {
   gap: 0.75rem;
   max-width: 90vw;
   padding: 0.5rem 0.75rem;
-  background: var(--panel-bg, rgba(24, 20, 16, 0.94));
-  border: 1px solid #f2c866;
+  background: var(--lce-panel-bg);
+  border: 1px solid var(--lce-gold);
   border-radius: 6px;
-  color: #f0e6d6;
+  color: var(--lce-fg);
   font-size: 0.9rem;
 }
 .link-note {
@@ -575,15 +603,15 @@ body.dragging #app {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  color: #c9bba6;
+  color: var(--lce-muted);
   font-size: 0.85rem;
 }
 .fog-controls [hidden] {
   display: none;
 }
 .fog-toggle[aria-pressed="true"] {
-  background: #f2c866;
-  color: #1b1712;
+  background: var(--lce-gold);
+  color: var(--lce-primary-fg);
 }
 .fog-percent {
   white-space: nowrap;
@@ -595,9 +623,9 @@ body.dragging #app {
   align-items: center;
   gap: 0.5rem;
   padding: 0.2rem 0.6rem;
-  border: 1px solid var(--panel-border);
+  border: 1px solid var(--lce-border);
   border-radius: 999px;
-  color: #f0e6d6;
+  color: var(--lce-fg);
   font-size: 0.85rem;
   white-space: nowrap;
 }
@@ -622,15 +650,122 @@ body.dragging #app {
   gap: 0.6rem;
   max-width: 90vw;
   padding: 0.5rem 0.75rem;
-  background: var(--panel-bg);
-  border: 1px solid #f2c866;
+  background: var(--lce-panel-bg);
+  border: 1px solid var(--lce-gold);
   border-radius: 6px;
-  color: #f0e6d6;
+  color: var(--lce-fg);
   font-size: 0.9rem;
   pointer-events: auto;
 }
 @media (max-width: 719px) {
   .scan-chip {
     font-size: 0.75rem;
+  }
+}
+
+/* Home screen: Cancel button while a GitHub repo loads, and the contrast toggle */
+.cancel-load {
+  margin-top: 0.5rem;
+}
+.cancel-load[hidden] {
+  display: none;
+}
+.contrast-toggle[aria-pressed="true"] {
+  background: var(--lce-gold);
+  color: var(--lce-primary-fg);
+}
+.home-panel .contrast-toggle {
+  margin-top: 1.25rem;
+}
+
+/* Code view: the note above the code ("Line N is beyond the first 5,000 lines shown.") */
+.code-note {
+  flex: none;
+  margin: 0;
+  padding: 0.2rem 1rem 0.4rem;
+  color: var(--lce-gold);
+  font-size: 0.85rem;
+}
+.code-note[hidden] {
+  display: none;
+}
+
+/* Second notice under the first one (e.g. partial file tree plus older generator) */
+.link-notice + .link-notice {
+  top: 6.4rem;
+}
+
+/* Help overlay (opened with ?) */
+.help-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 8vh 1rem 1rem;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 30;
+}
+.help-box {
+  width: min(34rem, 100%);
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--lce-border);
+  border-radius: 8px;
+  background: var(--lce-panel-bg);
+  color: var(--lce-fg);
+}
+.help-title {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+  color: var(--lce-gold);
+}
+.help-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+  margin: 0 0 1rem;
+}
+.help-list dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.help-list dd {
+  margin: 0;
+}
+.help-list kbd {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--lce-border);
+  border-radius: 4px;
+  background: var(--lce-btn-bg);
+  color: var(--lce-btn-fg);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+/* High-contrast theme: the colours come from the variables (set by theme.ts); here only shapes change. */
+:root[data-contrast="high"] button,
+:root[data-contrast="high"] input[type="text"] {
+  border-width: 2px;
+}
+:root[data-contrast="high"] .place-btn:hover,
+:root[data-contrast="high"] .search-results li.selected {
+  outline: 2px solid var(--lce-focus);
+  outline-offset: -2px;
+}
+:root[data-contrast="high"] .code-line.hl {
+  box-shadow: inset 6px 0 0 var(--lce-gold);
+}
+
+/* Reduced motion: nothing slides, fades or scrolls smoothly (the map itself already snaps). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

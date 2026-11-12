@@ -10,8 +10,9 @@ import { showExplorer, type ExplorerApi } from "./ui/app";
 import { explorationKey } from "./ui/fog";
 import { ScanFlow } from "./ui/scanFlow";
 import { mountScanUi } from "./ui/scanUi";
-import { OLD_GENERATOR_NOTICE, showNotice } from "./ui/share";
-import { WorkerClient, WorkerError, type LoadSource } from "./worker/client";
+import { OLD_GENERATOR_NOTICE, TRUNCATED_NOTICE, showNotice } from "./ui/share";
+import { initTheme } from "./ui/theme";
+import { WORKER_FAILED_MESSAGE, WorkerClient, WorkerError, type LoadSource } from "./worker/client";
 import type { FeaturesData } from "./worker/protocol";
 import { readFileList } from "./scanner/local";
 
@@ -49,6 +50,7 @@ function linkStateOf(source: SourceRef, s: Settings): LinkState {
 const app = document.getElementById("app");
 if (app) {
   const root = app; // narrowed copy: `app` itself is not narrowed inside the async functions below
+  initTheme(); // high contrast (saved choice or system setting) before anything is drawn
   const client = new WorkerClient();
   const plan = bootPlan(location.hash);
   /** For a `#src=local` link: the settings to use once the user drops the folder. */
@@ -58,6 +60,16 @@ if (app) {
     onGithub: (input) => void run({ kind: "github", input }, freshSettings()),
     onLocal: (r) =>
       void run({ kind: "local", entries: r.entries, files: r.files, rootName: r.rootName }, pendingLocal ?? freshSettings()),
+    onCancel: () => client.cancelLoad(), // the load's promise then rejects with "cancelled", which run() turns into an idle home screen
+  });
+  // A crashed worker never answers: say so instead of leaving the page waiting.
+  client.onFailed(() => {
+    if (loaded) explorerApi?.say(WORKER_FAILED_MESSAGE);
+    else {
+      home.setProgress(null);
+      home.setBusy(false);
+      home.showError("worker_failed", WORKER_FAILED_MESSAGE);
+    }
   });
   // Scan progress belongs to the scan chip, not to the home screen's load progress.
   client.onProgress((stage, done, total) => {
@@ -103,7 +115,7 @@ if (app) {
     if (busy) return;
     busy = true;
     home.clearError();
-    home.setBusy(true);
+    home.setBusy(true, source.kind === "github"); // only a GitHub fetch can be cancelled
     scanFlow?.dispose(); // a new source cancels the old scan
     scanFlow = null;
     try {
@@ -127,6 +139,7 @@ if (app) {
       scanFlow = flow;
       show(dungeon, loaded);
       void flow.begin(); // local: scans now; GitHub: asks first
+      if (summary.truncated) showNotice(root, TRUNCATED_NOTICE);
       if (settings.gv !== GENERATOR_VERSION) showNotice(root, OLD_GENERATOR_NOTICE);
     } catch (e) {
       home.setProgress(null);

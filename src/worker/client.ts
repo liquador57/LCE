@@ -39,7 +39,14 @@ export type LoadSource =
 export interface WorkerLike {
   postMessage(msg: unknown): void;
   onmessage: ((e: MessageEvent) => void) | null;
+  /** The worker crashed or failed to start (script error, blocked by CSP, ...). */
+  onerror: ((e: ErrorEvent) => void) | null;
+  /** A reply arrived that could not be decoded. */
+  onmessageerror: ((e: MessageEvent) => void) | null;
 }
+
+/** What the user sees when the worker is gone. */
+export const WORKER_FAILED_MESSAGE = "Something went wrong loading the explorer. Reload the page.";
 
 type Pending = { resolve(data: unknown): void; reject(err: Error): void };
 type ProgressCb = (stage: ProgressStage, done?: number, total?: number) => void;
@@ -52,14 +59,34 @@ export class WorkerClient {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private progressCbs: ProgressCb[] = [];
+  private failCbs: (() => void)[] = [];
   private scanCbs: ((results: ScanResults) => void)[] = [];
   /** Id of the latest load request, so `cancelLoad` knows what to abort. */
   private loadId: number | null = null;
+  /** Set once the worker has crashed: every later request fails at once instead of waiting forever. */
+  private dead = false;
 
   constructor(worker?: WorkerLike) {
     // Vite recognizes this exact `new Worker(new URL(...))` shape and bundles worker.ts.
     this.worker = worker ?? new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = (e: MessageEvent): void => this.onMessage(e.data as Res);
+    this.worker.onerror = (): void => this.fail();
+    this.worker.onmessageerror = (): void => this.fail();
+  }
+
+  /** The worker is unusable: reject everything that is waiting. */
+  private fail(): void {
+    const first = !this.dead;
+    this.dead = true;
+    const waiting = [...this.pending.values()];
+    this.pending.clear();
+    for (const p of waiting) p.reject(new WorkerError("worker_failed", WORKER_FAILED_MESSAGE));
+    if (first) for (const cb of this.failCbs) cb();
+  }
+
+  /** Runs `cb` once if the worker dies (also when nothing was waiting, e.g. its script failed to load). */
+  onFailed(cb: () => void): void {
+    this.failCbs.push(cb);
   }
 
   private onMessage(res: Res): void {
@@ -80,10 +107,18 @@ export class WorkerClient {
 
   private call<T>(body: Body): { id: number; promise: Promise<T> } {
     const id = this.nextId++;
+    if (this.dead) return { id, promise: Promise.reject(new WorkerError("worker_failed", WORKER_FAILED_MESSAGE)) };
     const promise = new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (d: unknown) => void, reject });
     });
-    this.worker.postMessage({ id, ...body });
+    try {
+      this.worker.postMessage({ id, ...body });
+    } catch {
+      // e.g. a DataCloneError: the request never left, so fail just this one.
+      const p = this.pending.get(id);
+      this.pending.delete(id);
+      p?.reject(new WorkerError("worker_failed", WORKER_FAILED_MESSAGE));
+    }
     return { id, promise };
   }
 
@@ -103,9 +138,18 @@ export class WorkerClient {
     return promise;
   }
 
+  /** Fire-and-forget: a cancel has no reply, and a dead worker has nothing left to cancel. */
+  private sendCancel(target: number): void {
+    try {
+      this.worker.postMessage({ id: this.nextId++, type: "cancel", target });
+    } catch {
+      // ignore
+    }
+  }
+
   /** Aborts the latest load (a GitHub fetch in flight); its promise rejects with code "cancelled". */
   cancelLoad(): void {
-    if (this.loadId !== null) this.worker.postMessage({ id: this.nextId++, type: "cancel", target: this.loadId });
+    if (this.loadId !== null) this.sendCancel(this.loadId);
   }
 
   generate(seed: string, options?: Partial<GenOptions>): Promise<Dungeon> {
@@ -147,7 +191,7 @@ export class WorkerClient {
     const { id, promise } = this.call<ScanSummary>(
       labyrinthNames ? { type: "scan", maxFiles, maxBytes, labyrinthNames } : { type: "scan", maxFiles, maxBytes },
     );
-    return { promise, cancel: () => this.worker.postMessage({ id: this.nextId++, type: "cancel", target: id }) };
+    return { promise, cancel: () => this.sendCancel(id) };
   }
 
   onProgress(cb: ProgressCb): void {

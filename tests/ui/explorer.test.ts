@@ -369,7 +369,7 @@ describe("keyCommand", () => {
     expect(keyCommand("F")).toEqual({ type: "toggle", what: "fog" });
   });
 
-  test("reserved and unknown keys map to nothing", () => {
-    for (const k of ["?", "x", "Tab", "Shift"]) expect(keyCommand(k)).toBeNull();
+  test("unknown keys map to nothing", () => {
+    for (const k of ["x", "Tab", "Shift"]) expect(keyCommand(k)).toBeNull();
   });
 });

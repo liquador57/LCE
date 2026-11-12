@@ -1,6 +1,7 @@
 // Worker entry point. All real logic lives in handler.ts (testable without a Worker).
 
 import { createState, handle } from "./handler";
+import { safePost } from "./safePost";
 import type { Req, Res } from "./protocol";
 
 // tsconfig has no "WebWorker" lib (it clashes with DOM), so type the global scope ourselves.
@@ -17,7 +18,7 @@ scope.onmessage = (e: MessageEvent): void => {
   // Not awaited on purpose: a `cancel` must be able to arrive while a load is running.
   void handle(req, {
     state,
-    post: (res: Res) => scope.postMessage(res),
+    post: (res: Res) => safePost((r) => scope.postMessage(r), res),
     fetchFn: (input, init) => fetch(input, init),
   });
 };
