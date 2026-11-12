@@ -14,10 +14,12 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "record-gif": "node scripts/record-gif.mjs"
   },
   "type": "module",
   "private": true,
+  "license": "MIT",
   "engines": {
     "node": ">=22"
   },
@@ -26,6 +28,8 @@
     "@playwright/test": "^1.65.0",
     "@types/node": "^26.6.6",
     "eslint": "^10.14.0",
+    "gifenc": "1.0.3",
+    "pngjs": "7.0.0",
     "prettier": "^3.10.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.2",
