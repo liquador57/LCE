@@ -34,7 +34,7 @@ export const THEMES: { default: Theme; highContrast: Theme } = {
     chest: "#d9a441",
     ghost: "#b9c4e8",
     glow: "#ffe28a",
-    fog: "rgba(5, 5, 8, 0.88)",
+    fog: "#0b0c10",
   },
   highContrast: {
     void: "#000000",
@@ -50,6 +50,6 @@ export const THEMES: { default: Theme; highContrast: Theme } = {
     chest: "#ffd000",
     ghost: "#cfe8ff",
     glow: "#ffff99",
-    fog: "rgba(0, 0, 0, 0.92)",
+    fog: "#000000",
   },
 };

@@ -129,6 +129,9 @@ export class Renderer {
 
     // From here on we draw in CSS pixels; the transform scales them up to device pixels.
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    // Fog is opaque (same colour as the void), so it goes under glyphs, labels and the player: nothing of
+    // an unexplored room leaks, and explored rooms' labels (on the fogged row above them) stay bright.
+    this.drawFog();
     const s = camera.scale;
     for (const e of this.entities) {
       const p = camera.worldToScreen(e.x, e.y);
@@ -140,7 +143,6 @@ export class Renderer {
       const p = camera.worldToScreen(this.player.x, this.player.y);
       drawPlayer(ctx, theme, p.x, p.y, s);
     }
-    this.drawFog();
   }
 
   private drawChunks(): void {

@@ -425,12 +425,12 @@ export function showExplorer(
     const folder = isDir ? path : dirname(path);
     const room = dungeon.rooms.find((r) => r.folders.includes(folder));
     if (!room) return say(`No room found for ${path}`);
-    markExplored(room.id); // search is global, and using it explores its target
     const ran = await gate
       .run(async () => {
         // Load everything first so a failure leaves the explorer where it was.
         const interior = room.kind === "labyrinth" ? null : await client.roomInterior(room.id);
         const chamber = isDir || !interior ? null : await client.fileChamber(path);
+        markExplored(room.id); // search is global; the target counts as explored once the jump is really happening
         adopt(step(state, { type: "jump", target: { kind: "overview" } }, current().lookup).state, true);
         if (!interior) {
           // A labyrinth cannot be entered: walk to it on the overview and select it.
