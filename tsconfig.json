@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    // No "WebWorker" lib: it clashes with DOM. Worker files can opt in later if needed.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    // "bundler" lets us import without file extensions, like Vite does.
+    "moduleResolution": "bundler",
+    "strict": true,
+    // array[i] is typed T | undefined, forcing us to handle out-of-range reads.
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "types": ["vite/client", "node"]
+  },
+  "include": ["src", "tests", "e2e", "*.ts"]
+}

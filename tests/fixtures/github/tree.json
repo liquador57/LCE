@@ -1,0 +1,19 @@
+{
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "url": "https://api.github.com/repos/o/r/git/trees/0123456789abcdef0123456789abcdef01234567",
+  "tree": [
+    { "path": "README.md", "mode": "100644", "type": "blob", "sha": "a1", "size": 1200 },
+    { "path": "package.json", "mode": "100644", "type": "blob", "sha": "a2", "size": 640 },
+    { "path": "src", "mode": "040000", "type": "tree", "sha": "a3" },
+    { "path": "src/index.ts", "mode": "100644", "type": "blob", "sha": "a4", "size": 300 },
+    { "path": "src/lib", "mode": "040000", "type": "tree", "sha": "a5" },
+    { "path": "src/lib/util.ts", "mode": "100644", "type": "blob", "sha": "a6", "size": 150 },
+    { "path": "vendor", "mode": "040000", "type": "tree", "sha": "a7" },
+    { "path": "vendor/dep", "mode": "160000", "type": "commit", "sha": "a8" },
+    { "path": "docs", "mode": "040000", "type": "tree", "sha": "a9" },
+    { "path": "docs/guide.md", "mode": "100644", "type": "blob", "sha": "b1", "size": 2048 },
+    { "path": "docs/weird #&% name.md", "mode": "100644", "type": "blob", "sha": "b2", "size": 12 },
+    { "path": "bin/run", "mode": "120000", "type": "weird", "sha": "b3" }
+  ],
+  "truncated": false
+}

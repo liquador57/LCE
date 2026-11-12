@@ -1,0 +1,10 @@
+{
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "url": "https://api.github.com/repos/o/r/git/trees/0123456789abcdef0123456789abcdef01234567",
+  "tree": [
+    { "path": "README.md", "mode": "100644", "type": "blob", "sha": "a1", "size": 1200 },
+    { "path": "src", "mode": "040000", "type": "tree", "sha": "a3" },
+    { "path": "src/index.ts", "mode": "100644", "type": "blob", "sha": "a4", "size": 300 }
+  ],
+  "truncated": true
+}

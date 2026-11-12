@@ -1,1 +1,11 @@
 .superpowers/
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.log
+
+# Fixture repos keep their own node_modules (it is test data, not dependencies).
+!tests/fixtures/**/node_modules/
+.playwright-mcp/
