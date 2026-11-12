@@ -1,0 +1,512 @@
+// The explorer controller: the walkable dungeon on screen. main.ts loads a repo and hands the
+// generated dungeon to showExplorer(), which owns the canvas, the panels (panels.ts), input
+// and the three levels from then on.
+
+import type { Dungeon, FileNode, Room } from "../core/types";
+import { basename, dirname } from "../core/paths";
+import type { FileChamber, RoomInterior } from "../generator/interior";
+import { drawMinimap, minimapLayout, minimapTileAt } from "../render/minimap";
+import { Renderer } from "../render/renderer";
+import type { WorkerClient } from "../worker/client";
+import { announceEnter, buildChamberItems, buildInteriorItems, buildOverviewItems, type A11yHandlers, type A11yItem } from "./a11y";
+import {
+  enterLevel,
+  initialState,
+  keyCommand,
+  step,
+  type Action,
+  type Effect,
+  type ExplorerState,
+  type Level,
+  type StepResult,
+} from "./explorer";
+import { LoadGate } from "./loadGate";
+import { MINIMAP_SIZE, mountPanels } from "./panels";
+import { breadcrumbSegments, LEGEND_ENTRIES, type DetailsTarget } from "./panelsLogic";
+import { buildChamberView, buildInteriorView, buildOverviewView, type SceneView } from "./scenes";
+import { openSearch, type SearchIndex, type SearchOverlay } from "./searchOverlay";
+
+/** Holding a movement key walks this many tiles per second. */
+const STEPS_PER_SECOND = 12;
+/** A key must be held this long before it starts repeating, so a quick tap is exactly one step. */
+const REPEAT_DELAY_MS = 220;
+/** A pointer that moved less than this many pixels between press and release was a click, not a drag. */
+const CLICK_SLOP_PX = 5;
+
+/** True when the keyboard focus is in a text field (typing there must not move the player). */
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable;
+}
+
+/** What the panels need to know about the level a SceneView shows (the view itself holds only drawing data). */
+type ViewData =
+  | { kind: "overview" }
+  | { kind: "room"; interior: RoomInterior }
+  | { kind: "file"; chamber: FileChamber; text: string; binary: boolean };
+
+/**
+ * The walkable dungeon: one full-viewport canvas plus the panels around it (panels.ts).
+ * Drag pans, wheel (or +/-) zooms, WASD / arrows walk, "/" searches, clicks jump.
+ * Returns a disposer that removes every listener it added, stops the loop and frees the renderer.
+ *
+ * How it fits together: `state` (explorer.ts) is the pure game state. Each level also has a
+ * SceneView (grid, lookups, glyphs, labels) built from worker data; `views` keeps one per level
+ * on the way down, so `views.length === state.stack.length + 1` and the last one is on screen.
+ */
+export function showExplorer(root: HTMLElement, client: WorkerClient, dungeon: Dungeon, repoName: string): () => void {
+  const canvas = document.createElement("canvas");
+  canvas.className = "map-canvas";
+  root.replaceChildren(canvas); // the canvas must be in the page before the renderer measures it
+
+  const renderer = new Renderer(canvas);
+  const overview = buildOverviewView(dungeon, repoName);
+  let state: ExplorerState = initialState(overview.grid, overview.spawn);
+  const views: SceneView[] = [overview];
+  const viewData = new WeakMap<SceneView, ViewData>([[overview, { kind: "overview" }]]);
+  const zoomOf = new WeakMap<SceneView, number>(); // the zoom each level had when we left it
+  const current = (): SceneView => views[views.length - 1] as SceneView;
+  const currentData = (): ViewData => viewData.get(current()) ?? { kind: "overview" };
+  const roomById = new Map<string, Room>(dungeon.rooms.map((r) => [r.id, r]));
+  const fileIndex = new Map<string, FileNode>(); // every file seen in a loaded room, for the details panel
+
+  const panels = mountPanels(root, { onBack: () => location.reload(), onJump: (depth) => jumpToDepth(depth) });
+  panels.setLegend(LEGEND_ENTRIES);
+  const say = (text: string): void => panels.say(text);
+
+  // ---- what the panels show for the level on screen -----------------------------------------
+  const roomTarget = (room: Room): DetailsTarget => {
+    const folder = room.folders[0] ?? room.id;
+    return room.kind === "labyrinth"
+      ? { kind: "labyrinth", path: folder, fileCount: room.fileCount, bytes: room.bytes }
+      : { kind: "folder", path: folder, folders: room.folders, fileCount: room.fileCount, bytes: room.bytes };
+  };
+  const fileTarget = (path: string): DetailsTarget | null => {
+    const node = fileIndex.get(path);
+    return node ? { kind: "file", path, size: node.size, ext: node.ext } : null;
+  };
+
+  /** The sentence announced when a level is entered (or returned to). */
+  const arrival = (): string => {
+    const data = currentData();
+    if (data.kind === "overview") return announceEnter({ kind: "overview", name: repoName, rooms: dungeon.rooms.length });
+    if (data.kind === "room") {
+      const id = data.interior.roomId;
+      return announceEnter({
+        kind: "room",
+        name: id === "" ? repoName : id,
+        files: data.interior.chambers.length + data.interior.shelf.length,
+        exits: data.interior.exits.length,
+      });
+    }
+    return announceEnter({
+      kind: "file",
+      name: basename(data.chamber.path),
+      chests: data.chamber.chests.length,
+      traps: data.chamber.traps.length,
+    });
+  };
+
+  const a11yHandlers: A11yHandlers = {
+    goRoom: (roomId) => runGated(() => enterRoom(roomId)),
+    openFile: (path) => runGated(() => enterFile(path)),
+    openCode,
+    select: (path) => select(path),
+    up: () => dispatch({ type: "up" }),
+    search: () => void openSearchOverlay(),
+  };
+
+  /** Rebuilds breadcrumb, places list, details and code view for the level on screen. */
+  const refreshPanels = (): void => {
+    const levels = [...state.stack.map((s) => s.level), state.level];
+    panels.setBreadcrumb(breadcrumbSegments(repoName, levels));
+    const data = currentData();
+    let items: A11yItem[];
+    if (data.kind === "overview") {
+      items = buildOverviewItems(dungeon, repoName, a11yHandlers);
+      const entrance = dungeon.rooms.find((r) => r.kind === "entrance");
+      if (entrance) panels.showDetails(roomTarget(entrance));
+      panels.clearCode();
+    } else if (data.kind === "room") {
+      items = buildInteriorItems(data.interior, a11yHandlers);
+      const room = roomById.get(data.interior.roomId);
+      if (room) panels.showDetails(roomTarget(room));
+      panels.clearCode();
+    } else {
+      items = buildChamberItems(data.chamber, a11yHandlers);
+      const target = fileTarget(data.chamber.path);
+      if (target) panels.showDetails(target);
+      if (data.binary) panels.showCodeMessage(data.chamber.path, "Binary file — no preview.");
+      else panels.showCode(data.chamber.path, data.text);
+    }
+    panels.setA11yList(items);
+  };
+
+  /** Puts the current level on screen. */
+  const present = (): void => {
+    const v = current();
+    renderer.setScene(v.grid, v.entities, v.labels);
+    renderer.camera.zoom = zoomOf.get(v) ?? 1;
+    renderer.setPlayer(state.player.x, state.player.y);
+    renderer.camera.centerOn(state.player.x + 0.5, state.player.y + 0.5);
+    renderer.invalidate();
+    refreshPanels();
+  };
+  present();
+  say(`${repoName}: walk with WASD or the arrow keys, Enter to go in, / to search.`);
+
+  /** Moves the camera to the player (snapping, so it is fine for prefers-reduced-motion too). */
+  const follow = (): void => {
+    renderer.setPlayer(state.player.x, state.player.y);
+    renderer.camera.centerOn(state.player.x + 0.5, state.player.y + 0.5);
+    renderer.invalidate();
+  };
+
+  // ---- applying results -------------------------------------------------------------------
+  /** Adopts a new state from `step` (which can move the player or go UP a level). */
+  const adopt = (next: ExplorerState, recenter: boolean): void => {
+    const before = current();
+    const moved = next.player !== state.player;
+    state = next;
+    views.length = Math.min(views.length, state.stack.length + 1); // going up drops the levels we left
+    if (current() !== before) {
+      zoomOf.set(before, renderer.camera.zoom);
+      stopHolding(); // do not keep walking into the level we just arrived in
+      present();
+      say(arrival()); // only going UP gets here; going down says its own thing
+    } else if (moved) {
+      renderer.setPlayer(state.player.x, state.player.y);
+      if (recenter) follow();
+      else renderer.invalidate();
+    }
+  };
+
+  /** Goes DOWN one level with data the worker just produced. */
+  const descend = (level: Level, view: SceneView, data: ViewData): void => {
+    zoomOf.set(current(), renderer.camera.zoom);
+    stopHolding();
+    state = enterLevel(state, level, view.grid, view.spawn);
+    views.push(view);
+    viewData.set(view, data);
+    present();
+  };
+
+  // Only one level load runs at a time; input is ignored while it does (see loadGate.ts).
+  const gate = new LoadGate();
+  const noteFiles = (files: readonly FileNode[]): void => {
+    for (const f of files) fileIndex.set(f.path, f);
+  };
+
+  async function enterRoom(roomId: string): Promise<void> {
+    const data = await client.roomInterior(roomId);
+    noteFiles(data.files);
+    descend({ kind: "room", roomId }, buildInteriorView(data.interior), { kind: "room", interior: data.interior });
+    say(arrival());
+  }
+
+  async function enterFile(path: string): Promise<void> {
+    const roomId = state.level.kind === "overview" ? "" : state.level.roomId;
+    const data = await client.fileChamber(path);
+    descend({ kind: "file", roomId, path }, buildChamberView(data.chamber), {
+      kind: "file",
+      chamber: data.chamber,
+      text: data.text,
+      binary: data.binary === true,
+    });
+    say(data.binary ? `${path} is a binary file: nothing to read.` : arrival());
+  }
+
+  /** Runs a level load through the gate; failures go to the status line. */
+  function runGated(fn: () => Promise<void>): void {
+    gate.run(fn).catch((err: unknown) => say(`Could not open it: ${err instanceof Error ? err.message : String(err)}`));
+  }
+
+  /** Shows the details of the folder / file under the player (what "select" means). */
+  function select(path: string): void {
+    say(`Selected ${path || repoName}`);
+    let target: DetailsTarget | null = null;
+    if (state.level.kind === "overview") {
+      const room = dungeon.rooms.find((r) => r.folders.includes(path));
+      if (room) target = roomTarget(room);
+    } else {
+      target = fileTarget(path);
+    }
+    if (target) panels.showDetails(target);
+  }
+
+  /** Shows the file's code at `line`. Only meaningful inside the file's chamber, where its text is loaded. */
+  function openCode(path: string, line: number): void {
+    const data = currentData();
+    if (data.kind !== "file" || data.chamber.path !== path) {
+      runGated(() => enterFile(path)); // not loaded yet: take the normal chamber-load path
+      return;
+    }
+    if (data.binary) panels.showCodeMessage(path, "Binary file — no preview.");
+    else panels.showCode(path, data.text, line);
+    say(`Open ${path}:${line}`);
+  }
+
+  /** Runs effects. Selecting / opening only update the panels; entering loads data first. */
+  function runEffects(effects: Effect[]): void {
+    for (const e of effects) {
+      if (e.type === "select") select(e.path);
+      else if (e.type === "openCode") openCode(e.path, e.line);
+      else {
+        runGated(() => (e.type === "enterRoom" ? enterRoom(e.roomId) : enterFile(e.path)));
+        return; // a level change ends this batch
+      }
+    }
+  }
+
+  /** Feeds one action to the state machine and applies what comes out. */
+  function dispatch(action: Action, recenter = true): void {
+    if (gate.busy) return;
+    const result: StepResult = step(state, action, current().lookup);
+    adopt(result.state, recenter);
+    runEffects(result.effects);
+  }
+
+  /** Breadcrumb click: go up until the level at `depth` is on screen. */
+  function jumpToDepth(depth: number): void {
+    for (let i = state.stack.length; i > depth && !gate.busy; i--) dispatch({ type: "up" });
+  }
+
+  // ---- search ------------------------------------------------------------------------------
+  let searchIndex: SearchIndex | null = null;
+  let overlay: SearchOverlay | null = null;
+  let opening = false;
+
+  async function openSearchOverlay(): Promise<void> {
+    if (overlay || opening || gate.busy) return;
+    opening = true;
+    try {
+      searchIndex ??= await client.paths();
+      if (gate.busy) return; // a level load started while we waited: do not open over it
+      stopHolding();
+      overlay = openSearch(root, searchIndex, (path, isDir) => void jumpTo(path, isDir), () => {
+        overlay = null;
+        renderer.invalidate();
+      });
+    } catch (err) {
+      say(`Search is unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      opening = false;
+    }
+  }
+
+  /** Jumps anywhere: back to the overview, then down into the folder's room (and the file's chamber). */
+  async function jumpTo(path: string, isDir: boolean): Promise<void> {
+    const folder = isDir ? path : dirname(path);
+    const room = dungeon.rooms.find((r) => r.folders.includes(folder));
+    if (!room) return say(`No room found for ${path}`);
+    const ran = await gate
+      .run(async () => {
+        // Load everything first so a failure leaves the explorer where it was.
+        const interior = room.kind === "labyrinth" ? null : await client.roomInterior(room.id);
+        const chamber = isDir || !interior ? null : await client.fileChamber(path);
+        adopt(step(state, { type: "jump", target: { kind: "overview" } }, current().lookup).state, true);
+        if (!interior) {
+          // A labyrinth cannot be entered: walk to it on the overview and select it.
+          const r = step(state, { type: "click", x: room.rect.x + 1, y: room.rect.y + 1 }, current().lookup);
+          adopt(r.state, true);
+          return runEffects(r.effects);
+        }
+        noteFiles(interior.files);
+        descend({ kind: "room", roomId: room.id }, buildInteriorView(interior.interior), { kind: "room", interior: interior.interior });
+        if (chamber) {
+          descend({ kind: "file", roomId: room.id, path }, buildChamberView(chamber.chamber), {
+            kind: "file",
+            chamber: chamber.chamber,
+            text: chamber.text,
+            binary: chamber.binary === true,
+          });
+          say(`Jumped to ${path}`);
+        } else {
+          say(`Jumped to ${path || repoName}`);
+        }
+      })
+      .catch((err: unknown) => {
+        say(`Could not jump there: ${err instanceof Error ? err.message : String(err)}`);
+        return true;
+      });
+    if (!ran) say("Still loading: try again in a moment.");
+  }
+
+  // ---- pointer: drag to pan, click to jump, wheel to zoom ------------------------------------
+  const toTile = (clientX: number, clientY: number): { x: number; y: number } => {
+    const r = canvas.getBoundingClientRect();
+    const w = renderer.camera.screenToWorld(clientX - r.left, clientY - r.top);
+    return { x: Math.floor(w.x), y: Math.floor(w.y) };
+  };
+  let last: { x: number; y: number } | null = null;
+  let downAt: { x: number; y: number } | null = null;
+  const onDown = (e: PointerEvent) => {
+    last = { x: e.clientX, y: e.clientY };
+    downAt = { x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!last) return;
+    renderer.camera.panBy(e.clientX - last.x, e.clientY - last.y);
+    last = { x: e.clientX, y: e.clientY };
+    renderer.invalidate();
+  };
+  const onUp = (e: PointerEvent) => {
+    const start = downAt;
+    last = null;
+    downAt = null;
+    if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) >= CLICK_SLOP_PX) return;
+    // The camera stays put on a click so a double-click lands on the same tile both times.
+    dispatch({ type: "click", ...toTile(e.clientX, e.clientY) }, false);
+  };
+  const onCancel = () => {
+    last = null;
+    downAt = null;
+  };
+  const onDouble = (e: MouseEvent) => dispatch({ type: "click", ...toTile(e.clientX, e.clientY), double: true }, false);
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onCancel);
+  canvas.addEventListener("dblclick", onDouble);
+  // Wheel zoom around the cursor. passive:false lets us stop the page itself from scrolling.
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    renderer.camera.zoomAt(
+      e.clientX - r.left,
+      e.clientY - r.top,
+      Math.exp(-(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY) * 0.0015),
+    );
+    renderer.invalidate();
+  };
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+
+  // ---- minimap: redraw when anything it shows changed; a click centers the camera there ------
+  let minimapShown = true;
+  let lastMini: { view: SceneView; px: number; py: number; cx: number; cy: number; zoom: number; w: number; h: number } | null = null;
+  const miniCtx = panels.minimapCanvas.getContext("2d");
+  const updateMinimap = (): void => {
+    if (!minimapShown || !miniCtx) return;
+    const v = current();
+    const cam = renderer.camera;
+    const m = lastMini;
+    if (m && m.view === v && m.px === state.player.x && m.py === state.player.y && m.cx === cam.x && m.cy === cam.y && m.zoom === cam.zoom && m.w === cam.viewW && m.h === cam.viewH) return;
+    lastMini = { view: v, px: state.player.x, py: state.player.y, cx: cam.x, cy: cam.y, zoom: cam.zoom, w: cam.viewW, h: cam.viewH };
+    drawMinimap(miniCtx, v.grid, state.player, null, { x: cam.x, y: cam.y, w: cam.viewW / cam.scale, h: cam.viewH / cam.scale });
+  };
+  const onMiniClick = (e: MouseEvent): void => {
+    const r = panels.minimapCanvas.getBoundingClientRect();
+    const g = current().grid;
+    // The canvas may be shown at another size than its bitmap (CSS), so convert to bitmap pixels.
+    const px = ((e.clientX - r.left) / r.width) * MINIMAP_SIZE;
+    const py = ((e.clientY - r.top) / r.height) * MINIMAP_SIZE;
+    const tile = minimapTileAt(minimapLayout(g.w, g.h, MINIMAP_SIZE), g.w, g.h, px, py);
+    if (!tile) return;
+    renderer.camera.centerOn(tile.x + 0.5, tile.y + 0.5);
+    renderer.invalidate();
+  };
+  panels.minimapCanvas.addEventListener("click", onMiniClick);
+
+  // ---- keyboard: walking, with key repeat ------------------------------------------------------
+  // The browser's own auto-repeat rate depends on the operating system, so we ignore it
+  // (`e.repeat`) and run our own timer: STEPS_PER_SECOND while a movement key is held.
+  let held: { key: string; action: Action }[] = []; // most recently pressed last
+  let delayTimer: ReturnType<typeof setTimeout> | undefined;
+  let repeatTimer: ReturnType<typeof setInterval> | undefined;
+  function stopTimers(): void {
+    clearTimeout(delayTimer);
+    clearInterval(repeatTimer);
+    delayTimer = repeatTimer = undefined;
+  }
+  function stopHolding(): void {
+    held = [];
+    stopTimers();
+  }
+  function startRepeating(): void {
+    stopTimers();
+    delayTimer = setTimeout(() => {
+      repeatTimer = setInterval(() => {
+        const h = held[held.length - 1];
+        if (h) dispatch(h.action);
+      }, 1000 / STEPS_PER_SECOND);
+    }, REPEAT_DELAY_MS);
+  }
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
+    if (isTyping(e.target)) return; // the search box handles its own keys
+    // A focused button keeps Enter and Space (they press it); every other key still drives the explorer.
+    if (e.target instanceof HTMLButtonElement && (e.key === "Enter" || e.key === " ")) return;
+    const cmd = keyCommand(e.key);
+    if (!cmd) return;
+    // The code view can take focus so its text scrolls with the arrow keys: let it have them.
+    if (cmd.type === "move" && e.target instanceof HTMLElement && e.target.closest(".code-body")) return;
+    e.preventDefault(); // no page scroll on arrows, no history-back on Backspace, no quick-find on "/"
+    if (overlay) return;
+    switch (cmd.type) {
+      case "zoom":
+        renderer.camera.zoomAt(renderer.camera.viewW / 2, renderer.camera.viewH / 2, cmd.factor);
+        renderer.invalidate();
+        return;
+      case "search":
+        if (!e.repeat) void openSearchOverlay();
+        return;
+      case "toggle":
+        if (e.repeat) return;
+        if (cmd.what === "legend") panels.toggleLegend();
+        else {
+          minimapShown = !minimapShown;
+          panels.toggleMinimap();
+          lastMini = null; // repaint when it comes back
+        }
+        return;
+      case "move": {
+        if (e.repeat) return;
+        const k = e.key.toLowerCase();
+        held = [...held.filter((h) => h.key !== k), { key: k, action: cmd }];
+        dispatch(cmd);
+        startRepeating();
+        return;
+      }
+      default:
+        if (!e.repeat) dispatch(cmd);
+    }
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    const k = e.key.toLowerCase();
+    held = held.filter((h) => h.key !== k);
+    if (held.length === 0) stopTimers();
+    else startRepeating();
+  };
+  window.addEventListener("keydown", onKey);
+  window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", stopHolding); // a key released in another window never reports keyup
+
+  // The render loop: the browser calls us before each repaint; frame() skips work when nothing changed.
+  let raf = 0;
+  const loop = () => {
+    renderer.frame();
+    updateMinimap();
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+
+  return () => {
+    cancelAnimationFrame(raf);
+    stopHolding();
+    overlay?.close();
+    window.removeEventListener("keydown", onKey);
+    window.removeEventListener("keyup", onKeyUp);
+    window.removeEventListener("blur", stopHolding);
+    canvas.removeEventListener("pointerdown", onDown);
+    canvas.removeEventListener("pointermove", onMove);
+    canvas.removeEventListener("pointerup", onUp);
+    canvas.removeEventListener("pointercancel", onCancel);
+    canvas.removeEventListener("dblclick", onDouble);
+    canvas.removeEventListener("wheel", onWheel);
+    panels.minimapCanvas.removeEventListener("click", onMiniClick);
+    panels.destroy();
+    renderer.destroy();
+  };
+}

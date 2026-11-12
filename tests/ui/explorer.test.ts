@@ -358,7 +358,13 @@ describe("keyCommand", () => {
     expect(keyCommand("-")).toEqual({ type: "zoom", factor: 0.8 });
   });
 
+  test("L and M toggle the legend and the minimap", () => {
+    expect(keyCommand("l")).toEqual({ type: "toggle", what: "legend" });
+    expect(keyCommand("L")).toEqual({ type: "toggle", what: "legend" });
+    expect(keyCommand("m")).toEqual({ type: "toggle", what: "minimap" });
+  });
+
   test("reserved and unknown keys map to nothing", () => {
-    for (const k of ["m", "l", "f", "?", "x", "Tab", "Shift"]) expect(keyCommand(k)).toBeNull();
+    for (const k of ["f", "?", "x", "Tab", "Shift"]) expect(keyCommand(k)).toBeNull();
   });
 });
