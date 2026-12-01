@@ -424,7 +424,12 @@ describe("keyCommand", () => {
     expect(keyCommand("F")).toEqual({ type: "toggle", what: "fog" });
   });
 
+  test("3 toggles the 3D view, 0 resets the 3D camera", () => {
+    expect(keyCommand("3")).toEqual({ type: "toggle", what: "view3d" });
+    expect(keyCommand("0")).toEqual({ type: "resetCamera" });
+  });
+
   test("unknown keys map to nothing", () => {
-    for (const k of ["x", "Tab", "Shift"]) expect(keyCommand(k)).toBeNull();
+    for (const k of ["x", "Tab", "Shift", "4"]) expect(keyCommand(k)).toBeNull();
   });
 });

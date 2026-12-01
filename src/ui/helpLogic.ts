@@ -20,6 +20,8 @@ export const HELP_ROWS: readonly HelpRow[] = [
   { keys: ["l"], does: "Show or hide the legend" },
   { keys: ["f"], does: "Turn fog of war on or off" },
   { keys: ["v"], does: "Switch layout: procedural / direct ↓ / direct →" },
+  { keys: ["3"], does: "Switch the 3D view on or off" },
+  { keys: ["0"], does: "3D view: look straight down again" },
   { keys: ["?"], does: "Show or hide this help" },
 ];
 

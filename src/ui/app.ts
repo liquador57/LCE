@@ -840,8 +840,11 @@ export function showExplorer(
       case "search":
         if (!e.repeat) void openSearchOverlay();
         return;
+      case "resetCamera": // wired in Task 4
+        return;
       case "toggle":
         if (e.repeat) return;
+        if (cmd.what === "view3d") return; // wired in Task 4
         if (cmd.what === "legend") panels.toggleLegend();
         else if (cmd.what === "fog") setFog(!fogOn);
         else if (cmd.what === "layout") {

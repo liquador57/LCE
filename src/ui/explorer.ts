@@ -277,8 +277,9 @@ export type KeyCommand =
   | { type: "interact" }
   | { type: "up" }
   | { type: "search" }
-  | { type: "toggle"; what: "legend" | "minimap" | "fog" | "layout" }
+  | { type: "toggle"; what: "legend" | "minimap" | "fog" | "layout" | "view3d" }
   | { type: "zoom"; factor: number }
+  | { type: "resetCamera" }
   | { type: "help" };
 
 /** Keyboard map (spec section 7). */
@@ -312,6 +313,10 @@ export function keyCommand(key: string): KeyCommand | null {
       return { type: "toggle", what: "fog" };
     case "v": // "view"; `l` is already the legend
       return { type: "toggle", what: "layout" };
+    case "3":
+      return { type: "toggle", what: "view3d" };
+    case "0": // the 3D camera looks straight down again
+      return { type: "resetCamera" };
     case "?":
       return { type: "help" };
     case "+":
