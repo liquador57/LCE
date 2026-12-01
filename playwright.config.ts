@@ -3,7 +3,12 @@ import { defineConfig, devices } from "@playwright/test";
 // End-to-end tests drive the real app in Chromium. Most run against the Vite dev server (port 5180, which
 // keeps clear of the everyday dev server on 5173). The snapshot test needs the PRODUCTION build (the dev
 // server has no single-file bundle to export), so it runs against `vite preview` of a fresh build on 5181.
-const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 720 } };
+// Headless Chromium has no GPU: SwiftShader (a software GPU) gives the 3D view its WebGL.
+const desktop = {
+  ...devices["Desktop Chrome"],
+  viewport: { width: 1280, height: 720 },
+  launchOptions: { args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"] },
+};
 
 export default defineConfig({
   testDir: "e2e",
@@ -13,8 +18,16 @@ export default defineConfig({
   reporter: "list",
   use: { ...desktop },
   projects: [
-    { name: "chromium", testIgnore: "snapshot.spec.ts", use: { browserName: "chromium", baseURL: "http://localhost:5180" } },
-    { name: "snapshot", testMatch: "snapshot.spec.ts", use: { browserName: "chromium", baseURL: "http://localhost:5181" } },
+    {
+      name: "chromium",
+      testIgnore: "snapshot.spec.ts",
+      use: { browserName: "chromium", baseURL: "http://localhost:5180" },
+    },
+    {
+      name: "snapshot",
+      testMatch: "snapshot.spec.ts",
+      use: { browserName: "chromium", baseURL: "http://localhost:5181" },
+    },
   ],
   webServer: [
     {

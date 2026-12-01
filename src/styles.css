@@ -232,6 +232,25 @@ body.dragging #app {
   touch-action: none; /* we handle drag ourselves */
   cursor: grab;
 }
+/* 3D view: room names are HTML text placed over the WebGL canvas (sharp at any angle) */
+.label-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.label-3d {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px 4px;
+  background: rgba(0, 0, 0, 0.72); /* the same backdrop as the 2D labels */
+  color: var(--label-3d-fg, var(--lce-fg));
+  font:
+    12px system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
 [hidden] {
   display: none !important;
 }
@@ -555,7 +574,7 @@ body.dragging #app {
   color: var(--lce-fg);
   font-size: 0.9rem;
   pointer-events: none; /* never blocks clicks on the map underneath */
-  padding-right: 10rem; /* room for the layout switch at its right end */
+  padding-right: 13.5rem; /* room for the 3D button and the layout switch at its right end */
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis; /* one line, always: it must not grow under the panels */
@@ -766,15 +785,24 @@ body.dragging #app {
 }
 
 /* Layout switch: Procedural / Direct ↓ / Direct → (a radiogroup at the right end of the status line) */
-.layout-switch {
+/* Bottom right, over the status line: the 3D button, then the layout switch */
+.view-switches {
   position: absolute;
   right: 0.6rem;
   bottom: 0;
   height: var(--status-h);
   display: inline-flex;
   align-items: center;
-  gap: 0;
+  gap: 0.5rem;
   pointer-events: auto;
+}
+.layout-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+.view3d-toggle {
+  padding: 0.15rem 0.6rem;
 }
 .layout-switch .layout-option {
   font-variant-emoji: text; /* plain arrows, never a coloured emoji */

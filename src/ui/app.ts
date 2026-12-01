@@ -8,6 +8,7 @@ import { ownGet } from "../core/records";
 import type { FileChamber, RoomInterior } from "../generator/interior";
 import { drawMinimap, minimapLayout, minimapTileAt } from "../render/minimap";
 import { Renderer } from "../render/renderer";
+import { Renderer3D } from "../render/renderer3d";
 import type { FeaturesData } from "../worker/protocol";
 import type { WorkerClient } from "../worker/client";
 import {
@@ -32,6 +33,7 @@ import {
 import { Explored, filterByExplored, mountFogControls, revealMask } from "./fog";
 import { LoadGate } from "./loadGate";
 import { mountLayoutControl, nextLayout } from "./layoutControl";
+import { load3dPref, mount3dToggle, save3dPref, webglAvailable } from "./view3dControl";
 import { NOTICE_HOST_CLASS, mountLinkTools, type LinkTools } from "./share";
 import { MINIMAP_SIZE, mountPanels } from "./panels";
 import {
@@ -145,7 +147,22 @@ export function showExplorer(
 
   const renderer = new Renderer(canvas);
   renderer.setTheme(currentTheme()); // high contrast may already be on (saved choice or system setting)
-  const stopThemeWatch = onThemeChange(() => renderer.setTheme(currentTheme()));
+
+  // ---- 3D view (spec-3d.md): a second renderer on its own canvas, made the first time 3D is turned on.
+  // Every scene, fog, theme and player change goes to both renderers; only the visible one draws frames.
+  let r3d: Renderer3D | null = null;
+  let canvas3d: HTMLCanvasElement | null = null;
+  let labelLayer: HTMLElement | null = null;
+  let on3d = false;
+  const can3d = webglAvailable();
+  /** Runs `fn` on the 2D renderer and, once it exists, the 3D one. */
+  const draw = (fn: (r: Renderer | Renderer3D) => void): void => {
+    fn(renderer);
+    if (r3d) fn(r3d);
+  };
+  /** How many tiles tall the 2D view shows: the 3D camera starts at the height that shows the same. */
+  const tilesTall = (): number => renderer.camera.viewH / renderer.camera.scale;
+  const stopThemeWatch = onThemeChange(() => draw((r) => r.setTheme(currentTheme())));
   const overview = buildOverviewView(dungeon, repoName, signals.features);
   // After a layout switch, start where the user was: the centre of that room on the new map.
   const focusRect = dungeon.rooms.find((r) => r.id === layoutOpts?.focusRoom)?.rect;
@@ -199,9 +216,16 @@ export function showExplorer(
     return overview.lookup.roomAt(state.player.x, state.player.y)?.roomId;
   };
   const switchLayout = (next: Layout): void => layoutOpts?.onChange(next, currentRoomId());
+  // Bottom-right, beside the status line (the top bar has no room left at common widths): 3D, then layout.
+  const switches = document.createElement("div");
+  switches.className = "view-switches";
+  panels.layer.append(switches);
+  const toggle3d = mount3dToggle(switches, false, {
+    available: can3d,
+    onChange: (on) => set3d(on, true),
+  });
   if (layoutOpts) {
-    // Bottom-right, beside the status line: the top bar has no room left at common widths.
-    mountLayoutControl(panels.layer, layoutOpts.layout, { onChange: switchLayout });
+    mountLayoutControl(switches, layoutOpts.layout, { onChange: switchLayout });
     if (layoutOpts.focusSwitch)
       panels.layer.querySelector<HTMLElement>('.layout-option[aria-checked="true"]')?.focus();
   }
@@ -324,13 +348,14 @@ export function showExplorer(
   /** Puts the current level on screen. */
   const present = (): void => {
     const v = current();
-    renderer.setScene(v.grid, v.entities, v.labels);
+    draw((r) => r.setScene(v.grid, v.entities, v.labels));
     fogStamp = null; // a new scene: the fog and the room overlays must be applied to it again
     syncFog();
     renderer.camera.zoom = zoomOf.get(v) ?? 1;
-    renderer.setPlayer(state.player.x, state.player.y);
+    draw((r) => r.setPlayer(state.player.x, state.player.y));
     renderer.camera.centerOn(state.player.x + 0.5, state.player.y + 0.5);
     renderer.invalidate();
+    r3d?.resetCamera(tilesTall()); // each level starts straight overhead, like the 2D view
     refreshPanels();
   };
   present();
@@ -339,10 +364,11 @@ export function showExplorer(
     layoutOpts?.announce ??
       `${repoName}: walk with WASD or the arrow keys, Enter to go in, / to search, ? for help.`,
   );
+  if (can3d && load3dPref()) set3d(true, false); // the saved choice; the welcome line stays
 
   /** Moves the camera to the player (snapping, so it is fine for prefers-reduced-motion too). */
   const follow = (): void => {
-    renderer.setPlayer(state.player.x, state.player.y);
+    draw((r) => r.setPlayer(state.player.x, state.player.y)); // in 3D the camera's focus follows
     renderer.camera.centerOn(state.player.x + 0.5, state.player.y + 0.5);
     renderer.invalidate();
   };
@@ -360,7 +386,7 @@ export function showExplorer(
       present();
       say(arrival()); // only going UP gets here; going down says its own thing
     } else if (moved) {
-      renderer.setPlayer(state.player.x, state.player.y);
+      draw((r) => r.setPlayer(state.player.x, state.player.y));
       if (recenter) follow();
       else renderer.invalidate();
     }
@@ -393,17 +419,17 @@ export function showExplorer(
     fogStamp = stamp;
     if (!wantFog) {
       fogMask = null;
-      renderer.setFog(null);
-      if (onOverview) renderer.setOverlays(overview.entities, overview.labels);
+      draw((r) => r.setFog(null));
+      if (onOverview) draw((r) => r.setOverlays(overview.entities, overview.labels));
       return;
     }
-    fogMask = revealMask(overview.grid, explored, state.player, undefined, dungeon);
-    renderer.setFog(fogMask);
+    const mask = revealMask(overview.grid, explored, state.player, undefined, dungeon);
+    fogMask = mask;
+    draw((r) => r.setFog(mask));
     // Glyphs and names of rooms you have not been to would give them away.
-    renderer.setOverlays(
-      filterByExplored(overview.entities, overview.grid, dungeon.rooms, explored),
-      filterByExplored(overview.labels, overview.grid, dungeon.rooms, explored),
-    );
+    const entities = filterByExplored(overview.entities, overview.grid, dungeon.rooms, explored);
+    const labels = filterByExplored(overview.labels, overview.grid, dungeon.rooms, explored);
+    draw((r) => r.setOverlays(entities, labels));
   }
 
   /** Marks an overview room explored (ids from another layout are ignored) and refreshes what shows it. */
@@ -542,7 +568,8 @@ export function showExplorer(
       fogStamp = null; // the fog filter works on the entity list: apply it to the new one
       syncFog();
     } else {
-      renderer.setOverlays(current().entities, current().labels);
+      const v = current();
+      draw((r) => r.setOverlays(v.entities, v.labels));
     }
     refreshDetails();
   }
@@ -613,7 +640,7 @@ export function showExplorer(
         (path, isDir) => void jumpTo(path, isDir),
         () => {
           overlay = null;
-          renderer.invalidate();
+          draw((r) => r.invalidate());
         },
       );
     } catch (err) {
@@ -789,6 +816,7 @@ export function showExplorer(
     if (!tile) return;
     renderer.camera.centerOn(tile.x + 0.5, tile.y + 0.5);
     renderer.invalidate();
+    if (on3d) r3d?.focusOn(tile.x, tile.y);
   };
   panels.minimapCanvas.addEventListener("click", onMiniClick);
 
@@ -834,17 +862,28 @@ export function showExplorer(
         if (!e.repeat) openHelpOverlay();
         return;
       case "zoom":
+        if (on3d && r3d) {
+          r3d.zoomBy(cmd.factor);
+          return;
+        }
         renderer.camera.zoomAt(renderer.camera.viewW / 2, renderer.camera.viewH / 2, cmd.factor);
         renderer.invalidate();
         return;
       case "search":
         if (!e.repeat) void openSearchOverlay();
         return;
-      case "resetCamera": // wired in Task 4
+      case "resetCamera":
+        if (on3d && !e.repeat && r3d) {
+          r3d.focusOn(state.player.x, state.player.y); // back over the player, then straight down
+          r3d.resetCamera(tilesTall());
+        }
         return;
       case "toggle":
         if (e.repeat) return;
-        if (cmd.what === "view3d") return; // wired in Task 4
+        if (cmd.what === "view3d") {
+          set3d(!on3d, true);
+          return;
+        }
         if (cmd.what === "legend") panels.toggleLegend();
         else if (cmd.what === "fog") setFog(!fogOn);
         else if (cmd.what === "layout") {
@@ -882,7 +921,8 @@ export function showExplorer(
   // The render loop: the browser calls us before each repaint; frame() skips work when nothing changed.
   let raf = 0;
   const loop = () => {
-    renderer.frame();
+    if (on3d && r3d) r3d.frame();
+    else renderer.frame();
     updateMinimap();
     raf = requestAnimationFrame(loop);
   };
@@ -908,5 +948,64 @@ export function showExplorer(
     panels.minimapCanvas.removeEventListener("click", onMiniClick);
     panels.destroy();
     renderer.destroy();
+    r3d?.destroy(); // frees its WebGL context: browsers allow only a few at a time
   };
+
+  /**
+   * Turns the 3D view on or off. The first time on, it makes the 3D canvas (just above the 2D one),
+   * the layer the room names float in, and the 3D renderer, and hands them the scene on screen.
+   * The hidden canvas keeps its size (visibility, not display), so the 2D camera still knows the view size.
+   */
+  function set3d(on: boolean, announce: boolean): void {
+    if (on && !can3d) return;
+    if (on && !r3d) {
+      const c = document.createElement("canvas");
+      c.className = "map-canvas map-canvas-3d";
+      const layer = document.createElement("div");
+      layer.className = "label-layer";
+      canvas.after(c, layer);
+      const r = new Renderer3D(c, layer);
+      canvas3d = c;
+      labelLayer = layer;
+      r3d = r;
+      r.setTheme(currentTheme());
+      const v = current();
+      r.setScene(v.grid, v.entities, v.labels);
+      fogStamp = null; // apply the fog and the room overlays to the new renderer too
+      syncFog();
+      r.setPlayer(state.player.x, state.player.y);
+      r.resetCamera(tilesTall());
+      // The minimap's viewport box follows the 3D camera's focus.
+      r.onCameraChange = () => {
+        if (!on3d) return;
+        renderer.camera.centerOn(r.focus.x, r.focus.y);
+        renderer.invalidate();
+      };
+      // Drags and the wheel belong to the orbit controls; a click (no drag) still walks and enters.
+      let downAt3d: { x: number; y: number } | null = null;
+      c.addEventListener("pointerdown", (e) => {
+        downAt3d = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+      });
+      c.addEventListener("pointerup", (e) => {
+        const start = downAt3d;
+        downAt3d = null;
+        if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) >= CLICK_SLOP_PX) return;
+        const t = r.pick(e.clientX, e.clientY);
+        if (t) dispatch({ type: "click", ...t }, false);
+      });
+      c.addEventListener("dblclick", (e) => {
+        const t = r.pick(e.clientX, e.clientY);
+        if (t) dispatch({ type: "click", ...t, double: true }, false);
+      });
+    }
+    on3d = on && r3d !== null;
+    canvas.style.visibility = on3d ? "hidden" : "";
+    if (canvas3d) canvas3d.style.visibility = on3d ? "" : "hidden";
+    if (labelLayer) labelLayer.hidden = !on3d;
+    toggle3d.set(on3d);
+    save3dPref(on3d);
+    renderer.invalidate();
+    r3d?.invalidate();
+    if (announce) say(on3d ? "3D view on" : "3D view off");
+  }
 }

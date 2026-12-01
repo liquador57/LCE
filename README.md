@@ -3,7 +3,7 @@
 **Turn a code repository into an explorable dungeon.** Folders become rooms, files become chambers,
 and the things that matter in a codebase (big files, TODOs, code without tests, untouched corners)
 show up as bosses, traps, monsters and cobwebs. It runs entirely in your browser: no server, no
-install, no runtime dependencies.
+install. Its one runtime library is [three.js](https://threejs.org) (MIT), for the 3D view.
 
 ![A dungeon map of a small sample repository: rooms joined by corridors, with the legend and minimap](docs/media/overview.png)
 
@@ -44,6 +44,7 @@ interface; the game-like touches exist to serve that.
 6. **Share.** The _Share_ button gives a link that reproduces the same dungeon (see
    [Shareable links](#shareable-links)). _Export snapshot_ saves a single offline `.html` file.
 7. **Switch the layout.** Press `V`, or use the switch at the bottom right (see [Layouts](#layouts)).
+8. **Look at it in 3D.** Press `3`, or the _3D_ button at the bottom right (see [3D view](#3d-view)).
 
 Everything on the map is also a button in the **Places** list, so the whole app works from the
 keyboard or a screen reader.
@@ -61,6 +62,8 @@ keyboard or a screen reader.
 | `L`                          | Show or hide the legend                                |
 | `F`                          | Turn fog of war on or off                              |
 | `V`                          | Switch layout: procedural / direct ↓ / direct →        |
+| `3`                          | Switch the 3D view on or off                           |
+| `0`                          | 3D view: look straight down again                      |
 | `?`                          | Show or hide the help                                  |
 
 ### Layouts
@@ -84,6 +87,23 @@ Folders with more than 8 subfolders wrap them into several rows, so a `packages/
 packages becomes a block instead of an endless line. Inside a folder, direct layouts also sort the file
 chambers by path, and inside a file the chests line up in source order. Switching keeps your seed, fog
 and explored rooms, and puts you back on the overview at the room you were in.
+
+### 3D view
+
+The 3D view shows the same dungeon with walls standing up off the floor. It opens looking straight
+down, like the flat map, and the camera then moves freely:
+
+| Mouse / touch                  | Does                                   |
+| ------------------------------ | -------------------------------------- |
+| Left-drag                      | Turn around the focus point and tilt   |
+| Right-drag, or Shift+left-drag | Slide across the floor                 |
+| Wheel / pinch, `+` `-`         | Zoom                                   |
+| Click / double-click           | Same as on the flat map: select, go in |
+| `0`                            | Look straight down again               |
+
+Walking, fog of war, themes and the minimap work the same in both views. The choice is remembered.
+Links and snapshots open in the flat view; a snapshot can still switch to 3D. Without WebGL the _3D_
+button is greyed out.
 
 ## What the dungeon means
 
@@ -218,7 +238,7 @@ Requires Node 22 or newer (Node 24 recommended).
 | `npm run format`     | Prettier                                                                                            |
 | `npm run record-gif` | Rebuild, drive the real app with Playwright, and re-record `docs/media/demo.gif` and `overview.png` |
 
-The design is written up in [`docs/spec.md`](docs/spec.md) (layouts: [`docs/spec-layouts.md`](docs/spec-layouts.md)) and the prior-art notes are in
+The design is written up in [`docs/spec.md`](docs/spec.md) (layouts: [`docs/spec-layouts.md`](docs/spec-layouts.md); 3D view: [`docs/spec-3d.md`](docs/spec-3d.md)) and the prior-art notes are in
 [`docs/research.md`](docs/research.md). The recorder's only extra dev dependencies are
 [`gifenc`](https://github.com/mattdesl/gifenc) and [`pngjs`](https://github.com/pngjs/pngjs) (both MIT).
 
