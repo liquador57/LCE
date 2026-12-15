@@ -2,6 +2,7 @@
 export declare const MODEL_FILE: string;
 export declare const MODEL_SHA256: string;
 export declare const WASM_FILES: readonly string[];
+export declare const DEV_WASM_FILES: readonly string[];
 export declare function packFiles(listing: readonly string[]): string[];
 export declare function checkModel(
   bytes: Uint8Array,

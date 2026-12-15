@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import {
+  DEV_WASM_FILES,
   MODEL_FILE,
   MODEL_SHA256,
   WASM_FILES,
@@ -9,7 +10,7 @@ import {
 } from "../../scripts/handsPackManifest.mjs";
 
 describe("packFiles", () => {
-  test("keeps only the classic loader and its wasm binary", () => {
+  test("keeps the loaders and wasm binaries, nothing else", () => {
     const listing = [
       "vision_wasm_internal.js",
       "vision_wasm_internal.wasm",
@@ -17,15 +18,26 @@ describe("packFiles", () => {
       "vision_wasm_module_internal.wasm",
       "README.md",
     ];
-    expect(packFiles(listing)).toEqual(["vision_wasm_internal.js", "vision_wasm_internal.wasm"]);
+    expect(packFiles(listing)).toEqual([
+      "vision_wasm_internal.js",
+      "vision_wasm_internal.wasm",
+      "vision_wasm_module_internal.js",
+      "vision_wasm_module_internal.wasm",
+    ]);
   });
 
   test("fails when a required file is missing", () => {
-    expect(() => packFiles(["vision_wasm_internal.js"])).toThrow(/vision_wasm_internal\.wasm/);
+    expect(() => packFiles(["vision_wasm_internal.js", ...DEV_WASM_FILES])).toThrow(
+      /vision_wasm_internal\.wasm/,
+    );
   });
 
-  test("the required list is the loader and the binary", () => {
+  test("builds ship only the classic loader and its binary; the module variant is for dev", () => {
     expect(WASM_FILES).toEqual(["vision_wasm_internal.js", "vision_wasm_internal.wasm"]);
+    expect(DEV_WASM_FILES).toEqual([
+      "vision_wasm_module_internal.js",
+      "vision_wasm_module_internal.wasm",
+    ]);
   });
 });
 

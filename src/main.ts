@@ -30,6 +30,8 @@ import { initTheme } from "./ui/theme";
 import { WORKER_FAILED_MESSAGE, WorkerClient, WorkerError, type LoadSource } from "./worker/client";
 import type { FeaturesData } from "./worker/protocol";
 import { readFileList } from "./scanner/local";
+import { mountHandControls, type HandControls } from "./hands/handControls";
+import { mountSpikeCursor, type SpikeCursor } from "./hands/spike";
 
 declare global {
   interface Window {
@@ -119,6 +121,13 @@ if (app) {
     settings: Settings;
   } | null = null;
   let disposeExplorer: (() => void) | null = null;
+  /** The camera switch of the explorer on screen (never in a snapshot) and the temporary spike cursor. */
+  let hands: { controls: HandControls; cursor: SpikeCursor } | null = null;
+  const disposeHands = (): void => {
+    hands?.controls.dispose(); // turns the camera off
+    hands?.cursor.dispose();
+    hands = null;
+  };
   /** The content scan of the repo on screen, and the explorer's handle for feeding it new signals. */
   let scanFlow: ScanFlow | null = null;
   let explorerApi: ExplorerApi | null = null;
@@ -158,6 +167,7 @@ if (app) {
   ): void {
     // Build the link first: if it ever threw, the old map would still be intact instead of a blank page.
     const link = snapshotMode ? null : encodeLink(linkStateOf(l.source, l.settings));
+    disposeHands();
     disposeExplorer?.();
     // replaceState, never pushState: "Back" must leave the app, not step through every reroll.
     // (A snapshot file keeps its address bar as it is.)
@@ -192,6 +202,16 @@ if (app) {
         explorerApi = api;
         const flow = scanFlow;
         if (flow) flow.attach(mountScanUi(api.toolbar, api.layer, flow.handlers), api.say);
+        // Hand tracking needs the hand pack from our own origin: never offered in a snapshot file.
+        if (!snapshotMode) {
+          const cursor = mountSpikeCursor(api.layer);
+          const controls = mountHandControls(api.toolbar, api.layer, {
+            say: api.say,
+            onFrame: (f, ms) => cursor.onFrame(f, ms),
+            onOff: () => cursor.hide(),
+          });
+          hands = { controls, cursor };
+        }
       },
       {
         layout: l.settings.layout ?? "procedural",
