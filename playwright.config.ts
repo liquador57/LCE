@@ -20,13 +20,31 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      testIgnore: "snapshot.spec.ts",
+      testIgnore: ["snapshot.spec.ts", "camera.spec.ts"],
       use: { browserName: "chromium", baseURL: "http://localhost:5180" },
     },
     {
       name: "snapshot",
       testMatch: "snapshot.spec.ts",
       use: { browserName: "chromium", baseURL: "http://localhost:5181" },
+    },
+    // The camera tests use the PRODUCTION build too (the real CSP and the real hand pack) and Chromium's
+    // fake camera: a generated test pattern, accepted without a permission prompt. No real webcam is used.
+    {
+      name: "camera",
+      testMatch: "camera.spec.ts",
+      use: {
+        browserName: "chromium",
+        baseURL: "http://localhost:5181",
+        permissions: ["camera"],
+        launchOptions: {
+          args: [
+            ...desktop.launchOptions.args,
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+          ],
+        },
+      },
     },
   ],
   webServer: [

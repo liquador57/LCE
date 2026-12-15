@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { createState, handle, type Ctx } from "../../src/worker/handler";
-import type { FeaturesData, FileChamberData, PathsData, Req, Res } from "../../src/worker/protocol";
+import type {
+  FileDetailsData,
+  FolderFilesData,
+  PathsData,
+  Req,
+  Res,
+} from "../../src/worker/protocol";
 
 function makeCtx() {
   const posted: Res[] = [];
@@ -56,94 +62,57 @@ const REPO = {
   "web/dist/bundle.js": "bundle\n",
 };
 
-describe("sealed labyrinths (search and file access)", () => {
-  test("search hides labyrinth contents but keeps the labyrinth folder itself", async () => {
+describe("sealed collapsed folders (search, listing and file access)", () => {
+  test("search hides collapsed contents but keeps the collapsed folder itself", async () => {
     const { ctx, posted } = makeCtx();
     await load(ctx, posted, REPO);
-    await ask(ctx, posted, { type: "generate", seed: "s" });
+    await ask(ctx, posted, { type: "layout" });
     const { files, dirs } = await ask<PathsData>(ctx, posted, { type: "paths" });
+    expect(dirs).toEqual(expect.arrayContaining(["node_modules", "web/dist"]));
+    expect(dirs.some((d) => d.startsWith("node_modules/"))).toBe(false);
     expect(files).toEqual(["src/a.ts"]);
-    expect(dirs).toContain("node_modules");
-    expect(dirs).toContain("web/dist");
-    expect(dirs).not.toContain("node_modules/lib");
-    expect(dirs).not.toContain("node_modules/lib/deep");
   });
 
-  test("still hidden when rooms= is so small that labyrinths are merged into ordinary rooms", async () => {
+  test("a collapsed folder's files are never listed or opened", async () => {
     const { ctx, posted } = makeCtx();
     await load(ctx, posted, REPO);
-    const dungeon = await ask<{ rooms: { kind: string }[] }>(ctx, posted, {
-      type: "generate",
-      seed: "s",
-      options: { maxRooms: 1 },
+    await ask(ctx, posted, { type: "layout" });
+    const listed = await ask<FolderFilesData>(ctx, posted, {
+      type: "folderFiles",
+      cardId: "node_modules",
     });
-    expect(dungeon.rooms.some((r) => r.kind === "labyrinth")).toBe(false); // the premise: no labyrinth room left
-    const { files, dirs } = await ask<PathsData>(ctx, posted, { type: "paths" });
-    expect(files).toEqual(["src/a.ts"]);
-    expect(dirs).not.toContain("node_modules/lib");
-  });
-
-  test("a custom labyrinth list decides what is sealed", async () => {
-    const { ctx, posted } = makeCtx();
-    await load(ctx, posted, REPO);
-    await ask(ctx, posted, { type: "generate", seed: "s", options: { labyrinthNames: ["src"] } });
-    const { files } = await ask<PathsData>(ctx, posted, { type: "paths" });
-    expect(files).toEqual([
-      "node_modules/lib/deep/x.js",
-      "node_modules/lib/index.js",
-      "web/dist/bundle.js",
-    ]);
-  });
-
-  test("a file inside a sealed folder cannot be opened, even when its room was merged", async () => {
-    const { ctx, posted } = makeCtx();
-    await load(ctx, posted, REPO);
-    await ask(ctx, posted, { type: "generate", seed: "s", options: { maxRooms: 1 } });
+    expect(listed).toEqual({ files: [], collapsed: true });
     await expect(
-      ask(ctx, posted, { type: "fileChamber", path: "node_modules/lib/index.js" }),
-    ).rejects.toThrow(/Sealed/);
-    await expect(ask(ctx, posted, { type: "fileChamber", path: "src/a.ts" })).resolves.toBeTruthy();
+      ask(ctx, posted, { type: "fileDetails", path: "node_modules/lib/index.js" }),
+    ).rejects.toThrow("not_found");
+    await expect(ask(ctx, posted, { type: "fileDetails", path: "src/a.ts" })).resolves.toBeTruthy();
   });
-});
 
-describe("files named like Object.prototype members (worker round trip)", () => {
-  test("scan, features and file chambers work for constructor, toString and __proto__", async () => {
+  test("a custom collapsed list decides what is sealed", async () => {
     const { ctx, posted } = makeCtx();
-    const todo = "// TODO: fix\nconst x = 1;\n";
-    await load(ctx, posted, {
-      constructor: todo,
-      toString: todo,
-      ["__proto__"]: todo,
-      "src/a.ts": "const a = 1;\n",
-    });
-    await ask(ctx, posted, { type: "generate", seed: "s" });
-    await ask(ctx, posted, { type: "scan", maxFiles: Infinity, maxBytes: Infinity });
-    const { features } = await ask<FeaturesData>(ctx, posted, { type: "features", now: 0 });
-    for (const name of ["constructor", "toString", "__proto__"]) {
-      expect(Object.hasOwn(features, name)).toBe(true);
-      expect(features[name]?.some((f) => f.kind === "trap")).toBe(true);
-      const chamber = await ask<FileChamberData>(ctx, posted, { type: "fileChamber", path: name });
-      expect(chamber.scan.todos).toHaveLength(1); // the saved scan result was found under its own key
-    }
-    expect(Object.hasOwn(features, "src/a.ts")).toBe(false);
+    await load(ctx, posted, REPO);
+    await ask(ctx, posted, { type: "layout", collapsedNames: ["src"] });
+    const { files } = await ask<PathsData>(ctx, posted, { type: "paths" });
+    expect(files).toContain("node_modules/lib/index.js");
+    expect(files).not.toContain("src/a.ts");
+    await expect(ask(ctx, posted, { type: "fileDetails", path: "src/a.ts" })).rejects.toThrow(
+      "not_found",
+    );
   });
-});
 
-describe("layouts reach the interiors", () => {
-  test("a direct dungeon gives direct (seed-free) file chambers", async () => {
-    const chamberFor = async (seed: string, layout: "down" | "procedural") => {
-      const { ctx, posted } = makeCtx();
-      await load(ctx, posted, {
-        "src/a.ts": "export function a() {}\nexport function b() {}\n// TODO x\n",
-      });
-      await ask(ctx, posted, { type: "generate", seed, options: { layout } });
-      return (await ask<FileChamberData>(ctx, posted, { type: "fileChamber", path: "src/a.ts" }))
-        .chamber;
-    };
-    expect(await chamberFor("one", "down")).toEqual(await chamberFor("two", "down"));
-    const proc = await chamberFor("one", "procedural");
-    const down = await chamberFor("one", "down");
-    expect(down.chests[0]?.y).toBe((down.size.w - 2 + 1) >> 1);
-    expect(proc.chests.map((c) => c.line)).toEqual(down.chests.map((c) => c.line));
+  test("file details work for files named constructor, toString and __proto__", async () => {
+    const names = ["constructor", "toString", "__proto__"];
+    const { ctx, posted } = makeCtx();
+    await load(ctx, posted, {
+      ...Object.fromEntries(names.map((n) => [n, "// TODO x\n"])),
+      "src/a.ts": "a\n",
+    });
+    await ask(ctx, posted, { type: "layout" });
+    for (const name of names) {
+      const d = await ask<FileDetailsData>(ctx, posted, { type: "fileDetails", path: name });
+      expect(d.scan.todos).toHaveLength(1);
+      expect(Object.hasOwn(ctx.state.scan, name)).toBe(true);
+    }
+    expect(Object.getPrototypeOf(ctx.state.scan)).toBeNull();
   });
 });

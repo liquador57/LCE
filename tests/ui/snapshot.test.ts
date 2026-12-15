@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { generate } from "../../src/generator/generate";
+import { buildLayout } from "../../src/layout/build";
+import { LAYOUT_VERSION } from "../../src/layout/grid";
 import { normalize } from "../../src/scanner/normalize";
 import type { FileTree } from "../../src/core/types";
 import {
@@ -15,7 +16,7 @@ import { fixtureEntries } from "../helpers/fixture";
 const local: FileTree["source"] = { kind: "local", name: "sample" };
 const tree = normalize(fixtureEntries(), local);
 const scan = { "README.md": { lines: 3, todos: [{ line: 2, tag: "TODO" as const }] } };
-const base = { tree, seed: "ember-7", options: {}, scan, fog: false };
+const base = { tree, scan };
 
 const parsed = (json: string): Snapshot => {
   const r = parseSnapshotData(json);
@@ -24,20 +25,41 @@ const parsed = (json: string): Snapshot => {
 };
 
 describe("snapshot data", () => {
-  test("round-trips tree, seed, options, fog and scan", () => {
+  test("round-trips tree, collapsed list, focus and scan", () => {
     const json = buildSnapshotData({
       ...base,
-      options: { maxRooms: 20, labyrinthNames: ["dist"] },
-      fog: true,
+      collapsedNames: ["dist"],
+      focus: "src/app",
       texts: null,
     });
     const s = parsed(json);
     expect(s.tree).toEqual(tree);
-    expect(s.seed).toBe("ember-7");
-    expect(s.options).toEqual({ maxRooms: 20, labyrinthNames: ["dist"] });
-    expect(s.fog).toBe(true);
+    expect(s.collapsedNames).toEqual(["dist"]);
+    expect(s.focus).toBe("src/app");
     expect(s.scan).toEqual(scan);
     expect(s.rootName).toBe("sample");
+    expect(s.layoutVersion).toBe(LAYOUT_VERSION);
+  });
+
+  test("opens a version-1 file from the dungeon version, ignoring its seed and fog", () => {
+    const v1 = JSON.stringify({
+      format: "lce-snapshot",
+      version: 1,
+      generatorVersion: 2,
+      rootName: "sample",
+      source: { kind: "local" },
+      nodes: tree.nodes,
+      truncated: false,
+      seed: "ember-7",
+      options: { maxRooms: 20, labyrinthNames: ["dist"] },
+      fog: true,
+      scan,
+    });
+    const s = parsed(v1);
+    expect(s.tree).toEqual(tree);
+    expect(s.collapsedNames).toEqual(["dist"]);
+    expect(s.layoutVersion).toBe(0);
+    expect(s).not.toHaveProperty("seed");
   });
 
   test("a GitHub source keeps owner, repo and sha", () => {
@@ -50,11 +72,10 @@ describe("snapshot data", () => {
     expect(s.rootName).toBe("r");
   });
 
-  test("regenerates an identical dungeon after the round trip", () => {
-    const opts = { maxRooms: 30 };
-    const s = parsed(buildSnapshotData({ ...base, options: opts, texts: null }));
-    expect(JSON.stringify(generate(s.tree, s.seed, s.options))).toBe(
-      JSON.stringify(generate(tree, "ember-7", opts)),
+  test("lays out the same picture after the round trip", () => {
+    const s = parsed(buildSnapshotData({ ...base, texts: null }));
+    expect(JSON.stringify(buildLayout(s.tree, s.rootName))).toBe(
+      JSON.stringify(buildLayout(tree, "sample")),
     );
   });
 
@@ -84,7 +105,7 @@ describe("snapshot data", () => {
     ["wrong format", JSON.stringify({ format: "other", version: 1 })],
     [
       "wrong version",
-      JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), version: 2 }),
+      JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), version: 3 }),
     ],
     ["null", "null"],
     [
@@ -116,8 +137,11 @@ describe("snapshot data", () => {
       }),
     ],
     [
-      "bad seed",
-      JSON.stringify({ ...JSON.parse(buildSnapshotData({ ...base, texts: null })), seed: "" }),
+      "bad collapsed list",
+      JSON.stringify({
+        ...JSON.parse(buildSnapshotData({ ...base, texts: null })),
+        collapsedNames: [1],
+      }),
     ],
   ])("rejects %s", (_name, json) => {
     expect("error" in parseSnapshotData(json)).toBe(true);

@@ -2,7 +2,7 @@
 // Tab stays inside it, Esc (or the Close button, or a click outside) closes it, and focus goes
 // back to whatever opened it. Text goes in through textContent only.
 
-import { HELP_ROWS, keyLabel } from "./helpLogic";
+import { HAND_ROWS, HELP_ROWS, keyLabel } from "./helpLogic";
 
 export type HelpOverlay = {
   /** Removes the overlay (safe to call twice). Calls `onClose` once. */
@@ -26,7 +26,7 @@ export function openHelp(host: HTMLElement, onClose: () => void): HelpOverlay {
   const title = document.createElement("h2");
   title.className = "help-title";
   title.id = "help-title";
-  title.textContent = "Keyboard help";
+  title.textContent = "Help";
 
   const list = document.createElement("dl");
   list.className = "help-list";
@@ -42,11 +42,25 @@ export function openHelp(host: HTMLElement, onClose: () => void): HelpOverlay {
     list.append(dt, dd);
   }
 
+  // The camera gestures (spec-explorer.md section 4.4): every one of them has a key or mouse equivalent.
+  const handTitle = document.createElement("h3");
+  handTitle.className = "help-subtitle";
+  handTitle.textContent = "With the camera on";
+  const hands = document.createElement("dl");
+  hands.className = "help-list";
+  for (const row of HAND_ROWS) {
+    const dt = document.createElement("dt");
+    dt.textContent = row.gesture;
+    const dd = document.createElement("dd");
+    dd.textContent = row.does;
+    hands.append(dt, dd);
+  }
+
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.textContent = "Close";
 
-  box.append(title, list, closeBtn);
+  box.append(title, list, handTitle, hands, closeBtn);
   backdrop.append(box);
   host.append(backdrop);
   closeBtn.focus();

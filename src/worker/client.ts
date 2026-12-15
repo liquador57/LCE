@@ -4,22 +4,17 @@
 // `?worker&inline`: Vite puts the worker's code inside the main bundle and starts it from a blob: URL.
 // That is what lets a snapshot be ONE html file that still has a worker.
 import LceWorker from "./worker?worker&inline";
-import type { Dungeon } from "../core/types";
-import type { GenOptions } from "../generator/generate";
-import type { ScanResults } from "../scanner/contentScan";
 import type { LocalFiles } from "../scanner/local";
 import type { RawEntry } from "../core/types";
 import type {
-  FeaturesData,
-  FileChamberData,
+  FileDetailsData,
+  FolderFilesData,
+  LayoutData,
   LoadSummary,
   PathsData,
   ProgressStage,
   Req,
   Res,
-  RoomInteriorData,
-  ScanPlanData,
-  ScanSummary,
   SnapshotSourceData,
 } from "./protocol";
 import type { Snapshot } from "../ui/snapshot";
@@ -54,7 +49,7 @@ export interface WorkerLike {
 export const WORKER_FAILED_MESSAGE = "Something went wrong loading the explorer. Reload the page.";
 
 type Pending = { resolve(data: unknown): void; reject(err: Error): void };
-type ProgressCb = (stage: ProgressStage, done?: number, total?: number) => void;
+type ProgressCb = (stage: ProgressStage) => void;
 
 // Distributes Omit over the union so each request variant keeps its own fields.
 type Body = Req extends infer R ? (R extends Req ? Omit<R, "id"> : never) : never;
@@ -65,7 +60,6 @@ export class WorkerClient {
   private readonly pending = new Map<number, Pending>();
   private progressCbs: ProgressCb[] = [];
   private failCbs: (() => void)[] = [];
-  private scanCbs: ((results: ScanResults) => void)[] = [];
   /** Id of the latest load request, so `cancelLoad` knows what to abort. */
   private loadId: number | null = null;
   /** Set once the worker has crashed: every later request fails at once instead of waiting forever. */
@@ -95,11 +89,7 @@ export class WorkerClient {
 
   private onMessage(res: Res): void {
     if (res.type === "progress") {
-      for (const cb of this.progressCbs) cb(res.stage, res.done, res.total);
-      return;
-    }
-    if (res.type === "scanUpdate") {
-      for (const cb of this.scanCbs) cb(res.results);
+      for (const cb of this.progressCbs) cb(res.stage);
       return;
     }
     const p = this.pending.get(res.id);
@@ -167,77 +157,38 @@ export class WorkerClient {
     return promise;
   }
 
-  /** The loaded tree and scan results (plus file texts when `includeText`) for building a snapshot file. */
+  /** The loaded tree, the line/TODO results so far (plus file texts when `includeText`) for a snapshot file. */
   exportSnapshot(
     includeText: boolean,
-    labyrinthNames?: readonly string[],
+    collapsedNames?: readonly string[],
   ): Promise<SnapshotSourceData> {
     return this.call<SnapshotSourceData>(
-      labyrinthNames
-        ? { type: "exportSnapshot", includeText, labyrinthNames }
+      collapsedNames
+        ? { type: "exportSnapshot", includeText, collapsedNames }
         : { type: "exportSnapshot", includeText },
     ).promise;
   }
 
-  generate(seed: string, options?: Partial<GenOptions>): Promise<Dungeon> {
-    return this.call<Dungeon>(
-      options ? { type: "generate", seed, options } : { type: "generate", seed },
+  /** The explorer's grid of folder cards. */
+  layout(collapsedNames?: readonly string[]): Promise<LayoutData> {
+    return this.call<LayoutData>(
+      collapsedNames ? { type: "layout", collapsedNames } : { type: "layout" },
     ).promise;
   }
 
-  roomInterior(roomId: string): Promise<RoomInteriorData> {
-    return this.call<RoomInteriorData>({ type: "roomInterior", roomId }).promise;
+  folderFiles(cardId: string): Promise<FolderFilesData> {
+    return this.call<FolderFilesData>({ type: "folderFiles", cardId }).promise;
   }
 
-  fileChamber(path: string): Promise<FileChamberData> {
-    return this.call<FileChamberData>({ type: "fileChamber", path }).promise;
+  fileDetails(path: string): Promise<FileDetailsData> {
+    return this.call<FileDetailsData>({ type: "fileDetails", path }).promise;
   }
 
   paths(): Promise<PathsData> {
     return this.call<PathsData>({ type: "paths" }).promise;
   }
 
-  features(now: number, labyrinthNames?: readonly string[]): Promise<FeaturesData> {
-    return this.call<FeaturesData>(
-      labyrinthNames ? { type: "features", now, labyrinthNames } : { type: "features", now },
-    ).promise;
-  }
-
-  /** How many files (and bytes) a scan with these limits would read; used for the GitHub prompt. */
-  scanPlan(
-    maxFiles: number,
-    maxBytes: number,
-    labyrinthNames?: readonly string[],
-  ): Promise<ScanPlanData> {
-    return this.call<ScanPlanData>(
-      labyrinthNames
-        ? { type: "scanPlan", maxFiles, maxBytes, labyrinthNames }
-        : { type: "scanPlan", maxFiles, maxBytes },
-    ).promise;
-  }
-
-  /**
-   * Starts a content scan. Results stream in through `onScanUpdate` and `onProgress("scan")`; the promise
-   * settles when the scan ends (rejecting with code "cancelled" or "rate_limited" after partial results).
-   */
-  startScan(
-    maxFiles: number,
-    maxBytes: number,
-    labyrinthNames?: readonly string[],
-  ): { promise: Promise<ScanSummary>; cancel(): void } {
-    const { id, promise } = this.call<ScanSummary>(
-      labyrinthNames
-        ? { type: "scan", maxFiles, maxBytes, labyrinthNames }
-        : { type: "scan", maxFiles, maxBytes },
-    );
-    return { promise, cancel: () => this.sendCancel(id) };
-  }
-
   onProgress(cb: ProgressCb): void {
     this.progressCbs.push(cb);
-  }
-
-  onScanUpdate(cb: (results: ScanResults) => void): void {
-    this.scanCbs.push(cb);
   }
 }

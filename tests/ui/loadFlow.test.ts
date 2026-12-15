@@ -1,14 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { loadDungeon, type LoadClient, type LoadRequest } from "../../src/ui/loadFlow";
+import { loadExplorer, type LoadClient, type LoadRequest } from "../../src/ui/loadFlow";
 import { WorkerError } from "../../src/worker/client";
 
-const req: LoadRequest = {
-  source: { kind: "github", input: "o/r" },
-  seed: "s",
-  options: {},
-  labyrinthNames: undefined,
-  now: 0,
-};
+const req: LoadRequest = { source: { kind: "github", input: "o/r" }, collapsedNames: undefined };
 
 /** A fake whose steps are recorded; `onStep` runs when a step finishes (tests click Cancel there). */
 function fake(onStep: (name: string) => void = () => {}) {
@@ -19,54 +13,42 @@ function fake(onStep: (name: string) => void = () => {}) {
       onStep("load");
       return { source: { kind: "github", owner: "o", repo: "r", sha: "x" } };
     },
-    generate: async () => {
-      calls.push("generate");
-      onStep("generate");
-      return { rooms: [] };
-    },
-    features: async () => {
-      calls.push("features");
-      onStep("features");
-      return { features: {}, notes: [] };
+    layout: async () => {
+      calls.push("layout");
+      onStep("layout");
+      return { cards: [] };
     },
   } as unknown as LoadClient;
   return { client, calls };
 }
 
-describe("loadDungeon", () => {
-  test("runs load, generate and features in order when nobody cancels", async () => {
+describe("loadExplorer", () => {
+  test("loads, then lays out, when nobody cancels", async () => {
     const { client, calls } = fake();
-    const out = await loadDungeon(client, req, () => false);
-    expect(calls).toEqual(["load", "generate", "features"]);
-    expect(out.signals).toEqual({ features: {}, notes: [] });
+    const out = await loadExplorer(client, req, () => false);
+    expect(calls).toEqual(["load", "layout"]);
+    expect(out.layout).toEqual({ cards: [] });
   });
 
-  test("Cancel during the build stage (after load resolved) stops before features", async () => {
+  test("Cancel during the layout step still lands on an idle home screen", async () => {
     let cancelled = false;
     const { client, calls } = fake((name) => {
-      if (name === "generate") cancelled = true; // the user clicks Cancel while "Building dungeon…" runs
+      if (name === "layout") cancelled = true;
     });
-    const err = await loadDungeon(client, req, () => cancelled).catch((e: unknown) => e);
+    const err = await loadExplorer(client, req, () => cancelled).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(WorkerError);
     expect((err as WorkerError).code).toBe("cancelled");
-    expect(calls).toEqual(["load", "generate"]);
+    expect(calls).toEqual(["load", "layout"]);
   });
 
-  test("Cancel right after the load stops before generate", async () => {
+  test("Cancel right after the load stops before the layout", async () => {
     let cancelled = false;
     const { client, calls } = fake((name) => {
       if (name === "load") cancelled = true;
     });
-    await expect(loadDungeon(client, req, () => cancelled)).rejects.toMatchObject({
+    await expect(loadExplorer(client, req, () => cancelled)).rejects.toMatchObject({
       code: "cancelled",
     });
     expect(calls).toEqual(["load"]);
-  });
-
-  test("a failing features call still opens the map", async () => {
-    const { client } = fake();
-    client.features = () => Promise.reject(new Error("boom"));
-    const out = await loadDungeon(client, req, () => false);
-    expect(out.signals).toEqual({ features: {}, notes: [] });
   });
 });

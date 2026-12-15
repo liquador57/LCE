@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test, vi } from "vitest";
-import { generate } from "../../src/generator/generate";
+import { buildLayout } from "../../src/layout/build";
 import type { FileTree } from "../../src/core/types";
 import { createState, handle, type Ctx } from "../../src/worker/handler";
-import type { FileChamberData, Req, Res, SnapshotSourceData } from "../../src/worker/protocol";
+import type { FileDetailsData, Req, Res, SnapshotSourceData } from "../../src/worker/protocol";
 import { buildSnapshotData, parseSnapshotData, type Snapshot } from "../../src/ui/snapshot";
 import { fixtureEntries } from "../helpers/fixture";
 
@@ -67,7 +67,7 @@ describe("exportSnapshot", () => {
     expect(data.tree.nodes.length).toBeGreaterThan(10);
   });
 
-  test("local opt-in includes text files, but not binaries or labyrinth contents", async () => {
+  test("local opt-in includes text files, but not binaries or collapsed contents", async () => {
     const { ctx, posted } = makeCtx();
     await loadFixture(ctx, posted);
     const data = await ask<SnapshotSourceData>(ctx, posted, {
@@ -137,8 +137,8 @@ describe("exportSnapshot", () => {
     }) as unknown as typeof fetch;
     const { ctx, posted } = makeCtx(fetchFn);
     await ask(ctx, posted, { type: "loadGithub", input: `o/r@${SHA}` });
-    await ask(ctx, posted, { type: "generate", seed: "s" });
-    await ask(ctx, posted, { type: "fileChamber", path: "a.ts" }); // only a.ts is fetched
+    await ask(ctx, posted, { type: "layout" });
+    await ask(ctx, posted, { type: "fileDetails", path: "a.ts" }); // only a.ts is fetched
     const data = await ask<SnapshotSourceData>(ctx, posted, {
       type: "exportSnapshot",
       includeText: true,
@@ -159,9 +159,7 @@ function snapshotOf(
   texts: Record<string, string> | null,
   scan: Snapshot["scan"] = {},
 ): Snapshot {
-  const r = parseSnapshotData(
-    buildSnapshotData({ tree, seed: "snap-1", options: { maxRooms: 50 }, scan, fog: false, texts }),
-  );
+  const r = parseSnapshotData(buildSnapshotData({ tree, scan, texts }));
   if ("error" in r) throw new Error(r.error);
   return r;
 }
@@ -170,13 +168,15 @@ describe("loadSnapshot (offline)", () => {
   async function exported(includeText: boolean): Promise<{ data: SnapshotSourceData }> {
     const { ctx, posted } = makeCtx();
     await loadFixture(ctx, posted);
-    await ask(ctx, posted, { type: "scan", maxFiles: Infinity, maxBytes: Infinity });
+    await ask(ctx, posted, { type: "layout" });
+    // Opening a file records its line and TODO counts; the snapshot carries them.
+    await ask(ctx, posted, { type: "fileDetails", path: "src/util/strings.ts" });
     return {
       data: await ask<SnapshotSourceData>(ctx, posted, { type: "exportSnapshot", includeText }),
     };
   }
 
-  test("generates the same dungeon as the exporting session", async () => {
+  test("lays out the same picture as the exporting session", async () => {
     const { data } = await exported(false);
     const snap = snapshotOf(data.tree, null, data.scan);
     const { ctx, posted } = makeCtx();
@@ -185,48 +185,41 @@ describe("loadSnapshot (offline)", () => {
       data: snap,
     });
     expect(summary.fileCount).toBeGreaterThan(10);
-    const dungeon = await ask(ctx, posted, {
-      type: "generate",
-      seed: snap.seed,
-      options: snap.options,
-    });
-    expect(JSON.stringify(dungeon)).toBe(
-      JSON.stringify(generate(data.tree, "snap-1", { maxRooms: 50 })),
-    );
+    const layout = await ask(ctx, posted, { type: "layout" });
+    expect(JSON.stringify(layout)).toBe(JSON.stringify(buildLayout(data.tree, "sample-repo")));
   });
 
-  test("a file chamber without embedded text says the contents are missing and has no chests", async () => {
+  test("a file without embedded text says the contents are missing", async () => {
     const { data } = await exported(false);
     const { ctx, posted } = makeCtx();
     await ask(ctx, posted, { type: "loadSnapshot", data: snapshotOf(data.tree, null, data.scan) });
-    await ask(ctx, posted, { type: "generate", seed: "snap-1" });
-    const ch = await ask<FileChamberData>(ctx, posted, {
-      type: "fileChamber",
+    await ask(ctx, posted, { type: "layout" });
+    const ch = await ask<FileDetailsData>(ctx, posted, {
+      type: "fileDetails",
       path: "src/util/strings.ts",
     });
     expect(ch.unavailable).toBe(true);
     expect(ch.text).toBe("");
-    expect(ch.chamber.chests).toEqual([]);
-    // The scan numbers travelled with the snapshot: traps still match the TODOs.
+    expect(ch.symbols).toEqual([]);
+    // The line and TODO numbers travelled with the snapshot.
     expect(ch.scan.todos.length).toBeGreaterThan(0);
-    expect(ch.chamber.traps).toHaveLength(ch.scan.todos.length);
   });
 
-  test("with embedded text the chamber is the full one", async () => {
+  test("with embedded text the file is complete", async () => {
     const { data } = await exported(true);
     const { ctx, posted } = makeCtx();
     await ask(ctx, posted, {
       type: "loadSnapshot",
       data: snapshotOf(data.tree, data.texts, data.scan),
     });
-    await ask(ctx, posted, { type: "generate", seed: "snap-1" });
-    const ch = await ask<FileChamberData>(ctx, posted, {
-      type: "fileChamber",
+    await ask(ctx, posted, { type: "layout" });
+    const ch = await ask<FileDetailsData>(ctx, posted, {
+      type: "fileDetails",
       path: "src/util/strings.ts",
     });
     expect(ch.unavailable).toBeUndefined();
     expect(ch.text).toContain("export");
-    expect(ch.chamber.chests.length).toBeGreaterThan(0);
+    expect(ch.symbols.length).toBeGreaterThan(0);
   });
 
   test("a binary file is still reported as binary", async () => {
@@ -236,15 +229,15 @@ describe("loadSnapshot (offline)", () => {
       type: "loadSnapshot",
       data: snapshotOf(data.tree, data.texts, data.scan),
     });
-    await ask(ctx, posted, { type: "generate", seed: "snap-1" });
-    const ch = await ask<FileChamberData>(ctx, posted, {
-      type: "fileChamber",
+    await ask(ctx, posted, { type: "layout" });
+    const ch = await ask<FileDetailsData>(ctx, posted, {
+      type: "fileDetails",
       path: "assets/logo.png",
     });
     expect(ch.binary).toBe(true);
   });
 
-  test("a GitHub snapshot never touches the network, not even for scans or file chambers", async () => {
+  test("a GitHub snapshot never touches the network, not even to open files", async () => {
     const gh: FileTree = {
       source: { kind: "github", owner: "o", repo: "r", sha: SHA },
       nodes: [
@@ -260,23 +253,14 @@ describe("loadSnapshot (offline)", () => {
       type: "loadSnapshot",
       data: snapshotOf(gh, { "a.ts": "export const a = 1;\n" }),
     });
-    await ask(ctx, posted, { type: "generate", seed: "snap-1" });
-    const withText = await ask<FileChamberData>(ctx, posted, { type: "fileChamber", path: "a.ts" });
+    await ask(ctx, posted, { type: "layout" });
+    const withText = await ask<FileDetailsData>(ctx, posted, { type: "fileDetails", path: "a.ts" });
     expect(withText.text).toBe("export const a = 1;\n");
-    const without = await ask<FileChamberData>(ctx, posted, {
-      type: "fileChamber",
+    const without = await ask<FileDetailsData>(ctx, posted, {
+      type: "fileDetails",
       path: "src/b.ts",
     });
     expect(without.unavailable).toBe(true);
-    const plan = await ask<{ count: number }>(ctx, posted, {
-      type: "scanPlan",
-      maxFiles: 300,
-      maxBytes: 1e9,
-    });
-    expect(plan.count).toBe(0);
-    const summary = await ask(ctx, posted, { type: "scan", maxFiles: 300, maxBytes: 1e9 });
-    expect(summary).toEqual({ scanned: 0, skipped: 0, failed: 0 });
-    await ask(ctx, posted, { type: "features", now: 0 });
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
@@ -285,9 +269,9 @@ describe("loadSnapshot (offline)", () => {
     const { ctx, posted } = makeCtx();
     await ask(ctx, posted, { type: "loadSnapshot", data: snapshotOf(data.tree, null, data.scan) });
     await loadFixture(ctx, posted);
-    await ask(ctx, posted, { type: "generate", seed: "s" });
-    const ch = await ask<FileChamberData>(ctx, posted, {
-      type: "fileChamber",
+    await ask(ctx, posted, { type: "layout" });
+    const ch = await ask<FileDetailsData>(ctx, posted, {
+      type: "fileDetails",
       path: "src/util/strings.ts",
     });
     expect(ch.unavailable).toBeUndefined();

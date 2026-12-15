@@ -19,6 +19,8 @@ export default tseslint.config(
       "coverage",
       "node_modules",
       "test-results",
+      // MediaPipe runtime copied by npm run hands:pack: third-party code, generated.
+      "public/hands/wasm",
       "playwright-report",
       ".superpowers",
       // Sample sources for the outline tests: deliberately odd code, not ours to lint.

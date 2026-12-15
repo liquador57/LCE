@@ -29,7 +29,7 @@ describe("WorkerClient robustness", () => {
     const w = fakeWorker();
     const client = new WorkerClient(w);
     const a = client.paths();
-    const b = client.generate("s");
+    const b = client.layout();
     w.onerror?.(new Event("error") as ErrorEvent);
     expect((await failed(a)).code).toBe("worker_failed");
     expect((await failed(b)).code).toBe("worker_failed");
