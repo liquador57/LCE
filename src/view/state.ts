@@ -15,6 +15,7 @@ import {
   screenToWorld,
   zoomAt,
   type Cam,
+  type Insets,
   type Rect,
   type View,
 } from "./camera";
@@ -43,7 +44,11 @@ export type Effect =
   | { type: "openHelp" }
   | { type: "toggleLegend" };
 
-export type ViewCtx = { index: CardIndex; view: View };
+/** `insets`: screen px the panels cover (top bar, details panel); fits keep cards out from under them. */
+export type ViewCtx = { index: CardIndex; view: View; insets?: Insets };
+
+/** Zooming to a folder never goes past natural size: a single card should not fill the screen. */
+const FOCUS_MAX_ZOOM = 1;
 
 /** A card shorter than this on screen is zoomed to instead of opened (spec section 4.5). */
 export const MIN_TARGET_PX = 48;
@@ -99,13 +104,17 @@ function select(s: ViewState, c: Card, ctx: ViewCtx, effects: Effect[]): ViewSta
     selected: c.id,
     sheet,
     file: sheet ? s.file : null,
-    camera: reveal(s.camera, cardRect(c), ctx.view), // keep the selection on screen
+    camera: reveal(s.camera, cardRect(c), ctx.view, 24, ctx.insets), // keep the selection on screen
   };
 }
 
 function focus(s: ViewState, c: Card, ctx: ViewCtx, effects: Effect[]): ViewState {
   effects.push({ type: "animateCamera" });
-  return { ...s, focused: c.id, camera: fitRect(subtreeRect(ctx.index, c.id), ctx.view) };
+  return {
+    ...s,
+    focused: c.id,
+    camera: fitRect(subtreeRect(ctx.index, c.id), ctx.view, 40, ctx.insets, FOCUS_MAX_ZOOM),
+  };
 }
 
 function openSheet(s: ViewState, c: Card, effects: Effect[]): ViewState {
@@ -159,7 +168,7 @@ export function reduce(
       return done({
         ...s,
         focused: null,
-        camera: fitRect(subtreeRect(ctx.index, root?.id ?? ""), ctx.view),
+        camera: fitRect(subtreeRect(ctx.index, root?.id ?? ""), ctx.view, 40, ctx.insets),
       });
     }
 

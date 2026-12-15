@@ -201,3 +201,30 @@ describe("describeCard", () => {
     expect(describeCard(index.byId.get("")!)).toMatch(/^sample \(repository root\), /);
   });
 });
+
+describe("fitting around panels", () => {
+  test("fitRect centres in the part the panels leave free", () => {
+    const r = { x: 0, y: 0, w: 400, h: 200 };
+    const insets = { top: 50, right: 360, bottom: 30, left: 0 };
+    const c = fitRect(r, view, 40, insets);
+    const a = worldToScreen(c, r.x, r.y);
+    const b = worldToScreen(c, r.x + r.w, r.y + r.h);
+    expect(a.y).toBeGreaterThanOrEqual(50);
+    expect(b.x).toBeLessThanOrEqual(view.w - 360);
+    expect(b.y).toBeLessThanOrEqual(view.h - 30);
+    expect((a.x + b.x) / 2).toBeCloseTo((view.w - 360) / 2, 5);
+  });
+
+  test("zooming to one folder stops at natural size and keeps it clear of the details panel", () => {
+    const insets = { top: 50, right: 360, bottom: 30, left: 0 };
+    const s = reduce(
+      start(),
+      { type: "selectCard", id: "docs", focus: true },
+      { index, view, insets },
+    ).state;
+    expect(s.camera.zoom).toBe(1);
+    const r = cardRect(index.byId.get("docs")!);
+    const right = worldToScreen(s.camera, r.x + r.w, r.y).x;
+    expect(right).toBeLessThanOrEqual(view.w - 360);
+  });
+});

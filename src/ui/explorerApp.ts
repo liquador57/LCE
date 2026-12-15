@@ -14,7 +14,7 @@ import type { Card, GridLayout } from "../layout/types";
 import { drawList } from "../render/cardDraw";
 import { CardRenderer } from "../render/cardRenderer";
 import { CARD_THEMES } from "../render/palette";
-import { fitRect, type Cam, type View } from "../view/camera";
+import { fitRect, type Cam, type Insets, type View } from "../view/camera";
 import { initialView, reduce, subtreeRect, type Effect, type ViewState } from "../view/state";
 import type { WorkerClient } from "../worker/client";
 import type { FolderFile } from "../worker/protocol";
@@ -196,7 +196,7 @@ export function showCodeExplorer(
       state = { ...state, camera: shown };
     }
     const before = state;
-    const r = reduce(state, cmd, { index, view });
+    const r = reduce(state, cmd, { index, view, insets: insets(cmd) });
     state = r.state;
     if (state.camera !== before.camera && !r.effects.some((e) => e.type === "animateCamera")) {
       tween = null;
@@ -213,6 +213,32 @@ export function showCodeExplorer(
       if (state.selected !== before.selected) opts.onSelect?.(state.selected);
     }
     if (state !== before) dirty = true;
+  }
+
+  /**
+   * What the panels cover, so fitting and revealing keep cards in the open part of the map: the top
+   * bar, the status line, and the details panel (right side, or a bottom sheet on narrow screens)
+   * whenever a folder is, or is about to be, selected.
+   */
+  function insets(cmd: Command): Insets {
+    const canvasBox = canvas.getBoundingClientRect();
+    const top = Math.max(
+      0,
+      (panels.layer.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0) - canvasBox.top,
+    );
+    const statusH = panels.layer.querySelector(".status-line")?.getBoundingClientRect().height ?? 0;
+    const selecting =
+      state.selected !== null ||
+      ["activate", "selectCard", "moveSelection", "focusSelected"].includes(cmd.type);
+    const out: Insets = { top, right: 0, bottom: statusH, left: 0 };
+    if (!selecting) return out;
+    if (view.w < 720)
+      out.bottom = Math.max(out.bottom, view.h * 0.45); // the bottom sheet
+    else {
+      const side = parseFloat(getComputedStyle(panels.layer).getPropertyValue("--side-w")) || 360;
+      out.right = side;
+    }
+    return out;
   }
 
   /** The card that holds a folder path (a compacted card holds several). */

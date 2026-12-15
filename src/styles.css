@@ -246,6 +246,8 @@ body.dragging #app {
   pointer-events: none;
   --side-w: 360px;
   --status-h: 2.2rem;
+  /* The top bar: 48 px buttons plus padding and its border. */
+  --top-h: calc(48px + 1rem + 1px);
 }
 .ui-layer > * {
   pointer-events: auto;
@@ -336,7 +338,7 @@ body.dragging #app {
 /* Places list (the accessibility mirror of the canvas) */
 .places {
   position: absolute;
-  top: 3.4rem;
+  top: calc(var(--top-h) + 0.4rem);
   left: 0.75rem;
   width: 15rem;
   max-height: 38vh;
@@ -391,7 +393,7 @@ body.dragging #app {
 /* Side panel: details on top, code below */
 .side-panel {
   position: absolute;
-  top: 3rem;
+  top: var(--top-h);
   right: 0;
   bottom: var(--status-h);
   width: var(--side-w);
@@ -622,7 +624,7 @@ body.dragging #app {
 .share-popover {
   /* Fixed, not absolute: the toolbar scrolls sideways on narrow screens, which would clip it. */
   position: fixed;
-  top: 3.6rem;
+  top: calc(48px + 1.4rem);
   right: 0.75rem;
   z-index: 30;
   display: flex;
@@ -661,7 +663,7 @@ body.dragging #app {
 }
 .link-notice {
   position: absolute;
-  top: 3.4rem;
+  top: calc(48px + 1.4rem);
   left: 50%;
   transform: translateX(-50%);
   z-index: 15;
@@ -876,7 +878,7 @@ body.dragging #app {
 }
 .filter-row {
   position: absolute;
-  top: 3.2rem;
+  top: calc(var(--top-h) + 0.4rem);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
