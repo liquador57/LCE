@@ -45,11 +45,21 @@ function renderPath(
   if (isDir) li.append(document.createTextNode("/")); // folders are shown with a trailing slash
 }
 
+/**
+ * Optional query preprocessing: returns the text to rank and, when the query names file types
+ * ("type:ts"), which paths may be shown at all.
+ */
+export type SearchPrepare = (raw: string) => {
+  query: string;
+  keep: ((path: string, isDir: boolean) => boolean) | null;
+};
+
 export function openSearch(
   host: HTMLElement,
   index: SearchIndex,
   onPick: (path: string, isDir: boolean) => void,
   onClose: () => void,
+  prepare?: SearchPrepare,
 ): SearchOverlay {
   const all = [...index.dirs, ...index.files];
   const dirs = new Set(index.dirs);
@@ -111,10 +121,11 @@ export function openSearch(
   };
 
   const refresh = (): void => {
-    const query = input.value;
-    results = fuzzyRank(query, all, MAX_RESULTS);
+    const { query, keep } = prepare ? prepare(input.value) : { query: input.value, keep: null };
+    const pool = keep ? all.filter((p) => keep(p, dirs.has(p))) : all;
+    results = fuzzyRank(query, pool, MAX_RESULTS);
     selected = 0;
-    if (query.trim() === "") return note(`Type to search ${all.length} paths`);
+    if (query.trim() === "") return note(`Type to search ${pool.length} paths`);
     if (results.length === 0) return note("No matches");
     list.replaceChildren(
       ...results.map((r, n) => {
@@ -127,6 +138,8 @@ export function openSearch(
           e.preventDefault();
           pick(n);
         });
+        // A hand-cursor tap arrives as a click (no mousedown first).
+        li.addEventListener("click", () => pick(n));
         return li;
       }),
     );
