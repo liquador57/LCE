@@ -1,7 +1,7 @@
 // Content scanning: TODO/FIXME tags, binary detection, and choosing which files to scan.
 // Deterministic: no randomness or clock.
 import { comparePaths } from "../core/paths";
-import { DEFAULT_LABYRINTHS, isInLabyrinth } from "../core/labyrinths";
+import { DEFAULT_COLLAPSED, isInCollapsed } from "../core/collapsed";
 import type { FileNode, FileTree } from "../core/types";
 import { langFromExt } from "../outline/outline";
 
@@ -114,7 +114,7 @@ export const GITHUB_SCAN_LIMITS = { maxFiles: 300, maxBytes: 20 * 1024 * 1024 } 
 
 /**
  * Chooses a bounded, deterministic subset of files to scan.
- * Candidates: probable-text files outside labyrinth folders (`labyrinthNames`, default list when omitted),
+ * Candidates: probable-text files outside collapsed folders (`collapsedNames`, default list when omitted),
  * and, when `maxFileBytes` is given, no larger than that.
  * Order: outlined-language files first, then larger first, then by path.
  * Budget rule: stop once `maxFiles` are taken, but a single file that does not fit in the
@@ -123,11 +123,11 @@ export const GITHUB_SCAN_LIMITS = { maxFiles: 300, maxBytes: 20 * 1024 * 1024 } 
 export function selectScanTargets(
   tree: FileTree,
   opts: { maxFiles: number; maxBytes: number; maxFileBytes?: number },
-  labyrinthNames: readonly string[] = DEFAULT_LABYRINTHS,
+  collapsedNames: readonly string[] = DEFAULT_COLLAPSED,
 ): string[] {
   const maxFile = opts.maxFileBytes ?? Infinity;
   const candidates = tree.nodes.filter(
-    (n) => isProbablyText(n) && n.size <= maxFile && !isInLabyrinth(n.path, labyrinthNames),
+    (n) => isProbablyText(n) && n.size <= maxFile && !isInCollapsed(n.path, collapsedNames),
   );
   candidates.sort((a, b) => {
     const la = langFromExt(a.ext) !== null ? 0 : 1;

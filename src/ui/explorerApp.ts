@@ -9,7 +9,7 @@ import { dirname } from "../core/paths";
 import type { Command } from "../input/commands";
 import { keyToCommand } from "../input/keyboard";
 import { attachPointer } from "../input/pointer";
-import { indexCards } from "../layout/hit";
+import { cardRect, indexCards } from "../layout/hit";
 import type { Card, GridLayout } from "../layout/types";
 import { drawList } from "../render/cardDraw";
 import { CardRenderer } from "../render/cardRenderer";
@@ -41,6 +41,8 @@ export type ExplorerApi = {
   dispatch(cmd: Command): void;
   /** The map canvas (hand taps on it become commands; elsewhere they become clicks). */
   canvas: HTMLCanvasElement;
+  /** The card under the pointer or hand cursor, if any. */
+  hovered(): string | null;
 };
 
 export type ExplorerOptions = {
@@ -49,6 +51,18 @@ export type ExplorerOptions = {
   /** Start with this folder selected and zoomed to. */
   focus?: string;
 };
+
+declare global {
+  interface Window {
+    /** Dev server only: lets e2e tests see what the canvas shows (it has no DOM to query). */
+    __lceExplorer?: {
+      /** A card's rectangle in viewport (client) pixels, as currently drawn. */
+      cardRect(id: string): { x: number; y: number; w: number; h: number } | null;
+      camera(): Cam;
+      state(): Pick<ViewState, "selected" | "focused" | "sheet" | "file" | "filter" | "hovered">;
+    };
+  }
+}
 
 function isTyping(target: EventTarget | null): boolean {
   return (
@@ -139,7 +153,8 @@ export function showCodeExplorer(
               sheetFiles = new Map(d.files.map((f) => [f.path, f]));
               panels.showSheet(card, d.files, state.filter);
               panels.update(state, index);
-              say(`${d.files.length.toLocaleString("en-US")} files in ${card.label}`);
+              const n = d.files.length;
+              say(`${n.toLocaleString("en-US")} ${n === 1 ? "file" : "files"} in ${card.label}`);
             },
             (err: unknown) => say(`Could not list the files: ${String(err)}`),
           );
@@ -175,6 +190,11 @@ export function showCodeExplorer(
   }
 
   function dispatch(cmd: Command): void {
+    // A point on the screen must mean what is drawn there: a camera animation stops where it is.
+    if (tween && (cmd.type === "activate" || cmd.type === "hover" || cmd.type === "zoomAt")) {
+      tween = null;
+      state = { ...state, camera: shown };
+    }
     const before = state;
     const r = reduce(state, cmd, { index, view });
     state = r.state;
@@ -309,7 +329,39 @@ export function showCodeExplorer(
     shown = state.camera;
     tween = null;
   }
-  onMounted?.({ toolbar: panels.toolbar, layer: panels.layer, say, dispatch, canvas });
+  if (import.meta.env.DEV) {
+    window.__lceExplorer = {
+      cardRect: (id) => {
+        const c = index.byId.get(id);
+        if (!c) return null;
+        const r = cardRect(c);
+        const b = canvas.getBoundingClientRect();
+        return {
+          x: b.left + (r.x - shown.x) * shown.zoom,
+          y: b.top + (r.y - shown.y) * shown.zoom,
+          w: r.w * shown.zoom,
+          h: r.h * shown.zoom,
+        };
+      },
+      camera: () => shown,
+      state: () => ({
+        selected: state.selected,
+        focused: state.focused,
+        sheet: state.sheet,
+        file: state.file,
+        filter: state.filter,
+        hovered: state.hovered,
+      }),
+    };
+  }
+  onMounted?.({
+    toolbar: panels.toolbar,
+    layer: panels.layer,
+    say,
+    dispatch,
+    canvas,
+    hovered: () => state.hovered,
+  });
 
   return () => {
     cancelAnimationFrame(raf);
@@ -320,5 +372,6 @@ export function showCodeExplorer(
     detachPointer();
     renderer.destroy();
     panels.destroy();
+    if (import.meta.env.DEV) delete window.__lceExplorer;
   };
 }

@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE = join(ROOT, "tests", "fixtures", "sample-repo");
 
-test("the build is one script and one stylesheet (the export inlines exactly these)", () => {
+test("the app shell is one script and one stylesheet (the export inlines exactly these)", () => {
   const assets = readdirSync(join(ROOT, "dist", "assets"));
   expect(assets.filter((f) => f.endsWith(".js"))).toHaveLength(1);
   expect(assets.filter((f) => f.endsWith(".css"))).toHaveLength(1);
@@ -23,7 +23,12 @@ async function exportFixture(
   await page.goto("/");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator("canvas.map-canvas")).toBeVisible();
-  await expect(page.locator(".scan-chip")).toContainText("Scan complete"); // the snapshot carries the scan results
+  // Open one file first: its line and TODO counts travel with the snapshot.
+  await page.locator(".place-btn", { hasText: /^src, / }).click();
+  await page.locator(".place-btn", { hasText: /^src\/util, / }).click();
+  await page.getByRole("button", { name: "Show files" }).click();
+  await page.getByRole("button", { name: /^strings\.ts,/ }).click();
+  await expect(page.locator(".code-view .details-title")).toHaveText("src/util/strings.ts");
 
   await page.getByRole("button", { name: "Share" }).click();
   await page.getByRole("button", { name: "Export snapshot…" }).click();
@@ -56,40 +61,38 @@ async function openSnapshot(
   return { requests, errors };
 }
 
+/** In an opened snapshot: finds strings.ts with the search and opens it. */
+async function openStrings(offline: Page): Promise<void> {
+  await offline.getByRole("button", { name: "Search" }).click();
+  const input = offline.getByRole("combobox", { name: "Search files and folders" });
+  await input.fill("util/strings");
+  await input.press("Enter");
+  await expect(offline.locator(".code-view .details-title")).toHaveText("src/util/strings.ts");
+}
+
 test("a snapshot without contents opens from disk, offline, and says its files were not included", async ({
   page,
   browser,
 }, testInfo) => {
   const { path, name } = await exportFixture(page, testInfo, false);
-  expect(name).toMatch(/^lce-sample-repo-[a-z]+-\d+\.html$/);
+  expect(name).toMatch(/^lce-sample-repo-\d{4}-\d{2}-\d{2}\.html$/);
 
   const offline = await browser.newPage();
   const { requests, errors } = await openSnapshot(offline, path);
   await expect(offline.locator(".breadcrumb .crumb").first()).toHaveText("sample-repo");
   await expect(offline.locator(".snapshot-badge")).toHaveText("Snapshot");
   await expect(offline.getByRole("button", { name: "Share" })).toHaveCount(0);
+  // Hand tracking needs the hand pack from a web origin: a snapshot never offers the camera.
+  await expect(offline.getByRole("button", { name: "Turn on camera" })).toHaveCount(0);
+  // The folder that was selected at export time is selected again.
+  await expect(offline.locator(".details .details-title")).toHaveText("util");
 
-  // Same seed as the export.
-  const seed = name.replace(/^lce-sample-repo-/, "").replace(/\.html$/, "");
-  await expect(offline.locator(".seed-input")).toHaveValue(seed);
-
-  // Walk in: a room, then a file. Its text is not in the file, so the code view says so; the scan still gave it traps.
-  await offline.locator(".place-btn", { hasText: /^Enter src\/util \(/ }).click();
-  await offline.locator(".place-btn", { hasText: /^Open src\/util\/strings\.ts$/ }).click();
-  await expect(offline.locator(".breadcrumb .crumb").last()).toHaveText("strings.ts");
-  await expect(offline.locator(".code-body")).toContainText(
+  await openStrings(offline);
+  await expect(offline.locator(".code-view")).toContainText(
     "File contents were not included in this snapshot.",
   );
-  await expect(
-    offline.locator(".place-btn", { hasText: /^TODO, line \d+$/ }).first(),
-  ).toBeVisible();
-  await expect(offline.locator(".place-btn", { hasText: /^Function / })).toHaveCount(0); // no chests without the text
-
-  // Rerolling the seed still works offline.
-  await offline.keyboard.press("Escape");
-  await offline.getByRole("button", { name: "Reroll" }).click();
-  await expect(offline.locator(".seed-input")).not.toHaveValue(seed);
-  await expect(offline.locator("canvas.map-canvas")).toBeVisible();
+  // The counts of the file opened before the export travelled with it.
+  await expect(offline.locator(".code-view .detail-rows")).toContainText("TODO notes");
 
   // The page's own policy forbids the network, and nothing but the file itself was requested.
   const blocked = await offline.evaluate(() =>
@@ -109,53 +112,16 @@ test("a snapshot without contents opens from disk, offline, and says its files w
   await offline.close();
 });
 
-test("a snapshot with contents shows the code and the function chests", async ({
+test("a snapshot with contents shows the code and its outline", async ({
   page,
   browser,
 }, testInfo) => {
   const { path } = await exportFixture(page, testInfo, true);
   const offline = await browser.newPage();
   const { errors } = await openSnapshot(offline, path);
-  await offline.locator(".place-btn", { hasText: /^Enter src\/util \(/ }).click();
-  await offline.locator(".place-btn", { hasText: /^Open src\/util\/strings\.ts$/ }).click();
-  await expect(offline.locator(".code-body")).toContainText("TODO");
-  await expect(offline.locator(".place-btn", { hasText: /^Function upper, line 2$/ })).toHaveCount(
-    1,
-  );
-  expect(errors).toEqual([]);
-  await offline.close();
-});
-
-test("a snapshot exported in the top-down layout reopens in it", async ({
-  page,
-  browser,
-}, testInfo) => {
-  await page.goto("/");
-  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".scan-chip")).toContainText("Scan complete");
-  await page.getByRole("radio", { name: "Direct ↓", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => location.hash)).toContain("layout=down");
-
-  await page.getByRole("button", { name: "Share" }).click();
-  await page.getByRole("button", { name: "Export snapshot…" }).click();
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export", exact: true }).click();
-  const file = await download;
-  const path = testInfo.outputPath(file.suggestedFilename());
-  await file.saveAs(path);
-
-  const offline = await browser.newPage();
-  const { errors } = await openSnapshot(offline, path);
-  await expect(offline.getByRole("radio", { name: "Direct ↓", exact: true })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  // The switch works offline too (the snapshot holds the tree, not a finished map).
-  await offline.getByRole("radio", { name: "Procedural", exact: true }).click();
-  await expect(offline.getByRole("radio", { name: "Procedural", exact: true })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await openStrings(offline);
+  await expect(offline.locator(".code-view .code-body")).toContainText("TODO");
+  await expect(offline.getByRole("button", { name: "upper (line 2)" })).toHaveCount(1);
   expect(errors).toEqual([]);
   await offline.close();
 });

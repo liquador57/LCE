@@ -6,7 +6,7 @@ import {
   scanText,
   selectScanTargets,
 } from "../../src/scanner/contentScan";
-import { isInLabyrinth } from "../../src/core/labyrinths";
+import { isInCollapsed } from "../../src/core/collapsed";
 import { normalize } from "../../src/scanner/normalize";
 import type { FileNode, SourceRef } from "../../src/core/types";
 import { fixtureEntries } from "../helpers/fixture";
@@ -81,13 +81,13 @@ describe("isProbablyText", () => {
   });
 });
 
-describe("isInLabyrinth", () => {
+describe("isInCollapsed", () => {
   test("matches folder segments only, case-sensitively", () => {
-    expect(isInLabyrinth("node_modules/a/b.js")).toBe(true);
-    expect(isInLabyrinth("src/vendor/x.c")).toBe(true);
-    expect(isInLabyrinth("src/node_modules")).toBe(false); // file name itself
-    expect(isInLabyrinth("Node_Modules/x.js")).toBe(false);
-    expect(isInLabyrinth("a/b.js", ["a"])).toBe(true);
+    expect(isInCollapsed("node_modules/a/b.js")).toBe(true);
+    expect(isInCollapsed("src/vendor/x.c")).toBe(true);
+    expect(isInCollapsed("src/node_modules")).toBe(false); // file name itself
+    expect(isInCollapsed("Node_Modules/x.js")).toBe(false);
+    expect(isInCollapsed("a/b.js", ["a"])).toBe(true);
   });
 });
 
@@ -120,7 +120,7 @@ describe("selectScanTargets", () => {
     );
     expect(selectScanTargets(t, { maxFiles: 5, maxBytes: 100 })).toEqual(["a.ts", "b.ts"]);
   });
-  test("labyrinthNames override: a custom folder is excluded and node_modules is no longer special", () => {
+  test("collapsedNames override: a custom folder is excluded and node_modules is no longer special", () => {
     const t = tree();
     const custom = selectScanTargets(t, { maxFiles: 1000, maxBytes: 1e9 }, ["util"]);
     expect(custom.some((p) => p.startsWith("src/util/"))).toBe(false);

@@ -5,12 +5,14 @@
 // plus the DOM helpers that fetch the app's own files and start the download. The decisions (when to
 // export, what to include) live in main.ts and the worker.
 
-import { GENERATOR_VERSION } from "../generator/generate";
-import type { FileNode, FileTree, Layout, SourceRef } from "../core/types";
+import { LAYOUT_VERSION } from "../layout/grid";
+import type { FileNode, FileTree, SourceRef } from "../core/types";
 import type { FileScan, ScanResults, TodoTag } from "../scanner/contentScan";
 
 export const SNAPSHOT_FORMAT = "lce-snapshot";
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;
+/** Older files this build still opens (version 1 came from the dungeon version; its extra fields are ignored). */
+const READABLE_VERSIONS: readonly number[] = [1, 2];
 /** The id of the <script type="application/json"> element main.ts looks for on startup. */
 export const SNAPSHOT_ELEMENT_ID = "lce-snapshot";
 
@@ -21,23 +23,18 @@ export const SNAPSHOT_ELEMENT_ID = "lce-snapshot";
 export const SNAPSHOT_CSP =
   "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'none'";
 
-/** The generator overrides a snapshot carries (a subset of GenOptions; absent = default). */
-export type SnapshotOptions = {
-  maxRooms?: number;
-  labyrinthNames?: readonly string[];
-  /** Absent = procedural (the default); a direct layout reopens as it was saved. */
-  layout?: Layout;
-};
-
 /** A snapshot, parsed and checked. */
 export type Snapshot = {
-  generatorVersion: number;
-  /** Name of the root folder / repo (what the entrance is called). */
+  /** LAYOUT_VERSION of the build that made it (0 for version-1 files, which had none). */
+  layoutVersion: number;
+  /** Name of the root folder / repo. */
   rootName: string;
   tree: FileTree;
-  seed: string;
-  options: SnapshotOptions;
-  fog: boolean;
+  /** Collapsed-folder names override; absent = the default list. */
+  collapsedNames?: string[];
+  /** The folder that was selected, if any. */
+  focus?: string;
+  /** Line and TODO results of the files opened before the export. */
   scan: ScanResults;
   /** File contents, only when the exporter opted in. */
   texts: Record<string, string> | null;
@@ -45,10 +42,9 @@ export type Snapshot = {
 
 export type SnapshotInput = {
   tree: FileTree;
-  seed: string;
-  options: SnapshotOptions;
+  collapsedNames?: readonly string[];
+  focus?: string;
   scan: ScanResults;
-  fog: boolean;
   /** null = the user did not opt in to including file contents. */
   texts: Record<string, string> | null;
 };
@@ -72,25 +68,18 @@ export function buildSnapshotData(input: SnapshotInput): string {
     src.kind === "github"
       ? { kind: "github", owner: src.owner, repo: src.repo, sha: src.sha }
       : { kind: "local" };
-  const options: SnapshotOptions = {};
-  if (input.options.maxRooms !== undefined) options.maxRooms = input.options.maxRooms;
-  if (input.options.labyrinthNames !== undefined)
-    options.labyrinthNames = input.options.labyrinthNames;
-  if (input.options.layout !== undefined && input.options.layout !== "procedural")
-    options.layout = input.options.layout;
   const data: Record<string, unknown> = {
     format: SNAPSHOT_FORMAT,
     version: SNAPSHOT_VERSION,
-    generatorVersion: GENERATOR_VERSION,
+    layoutVersion: LAYOUT_VERSION,
     rootName: src.kind === "github" ? src.repo : src.name,
     source,
     nodes: tree.nodes,
     truncated: tree.truncated,
-    seed: input.seed,
-    options,
-    fog: input.fog,
     scan: input.scan,
   };
+  if (input.collapsedNames !== undefined) data["collapsedNames"] = [...input.collapsedNames];
+  if (input.focus !== undefined) data["focus"] = input.focus;
   if (input.texts !== null) data["texts"] = input.texts;
   return escapeForScript(JSON.stringify(data));
 }
@@ -172,27 +161,9 @@ function readTexts(raw: unknown): Record<string, string> | null {
   return Object.fromEntries(entries) as Record<string, string>;
 }
 
-function readOptions(raw: unknown): SnapshotOptions | null {
-  if (!isObject(raw)) return null;
-  const options: SnapshotOptions = {};
-  const { maxRooms, labyrinthNames, layout } = raw;
-  if (layout !== undefined) {
-    if (layout !== "down" && layout !== "right") return null;
-    options.layout = layout;
-  }
-  if (maxRooms !== undefined) {
-    if (typeof maxRooms !== "number" || !Number.isInteger(maxRooms) || maxRooms < 1) return null;
-    options.maxRooms = maxRooms;
-  }
-  if (labyrinthNames !== undefined) {
-    if (
-      !Array.isArray(labyrinthNames) ||
-      !(labyrinthNames as unknown[]).every((s) => typeof s === "string")
-    )
-      return null;
-    options.labyrinthNames = labyrinthNames as string[];
-  }
-  return options;
+function readNames(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || !(raw as unknown[]).every((v) => typeof v === "string")) return null;
+  return raw as string[];
 }
 
 /** Reads and checks snapshot JSON. Anything wrong -- bad JSON, wrong format or version, wrong shapes -- gives `{ error }`. */
@@ -205,49 +176,57 @@ export function parseSnapshotData(json: string): Snapshot | { error: string } {
   }
   if (!isObject(raw) || raw["format"] !== SNAPSHOT_FORMAT)
     return { error: "This is not an LCE snapshot." };
-  if (raw["version"] !== SNAPSHOT_VERSION)
+  const version = raw["version"];
+  if (typeof version !== "number" || !READABLE_VERSIONS.includes(version))
     return { error: "This snapshot was made by a newer version of LCE and cannot be opened." };
 
-  const { generatorVersion, rootName, seed, fog, truncated } = raw;
-  if (typeof generatorVersion !== "number" || typeof rootName !== "string") return bad("header");
-  if (
-    typeof seed !== "string" ||
-    seed === "" ||
-    typeof fog !== "boolean" ||
-    typeof truncated !== "boolean"
-  )
-    return bad("settings");
+  const { rootName, truncated } = raw;
+  if (typeof rootName !== "string" || typeof truncated !== "boolean") return bad("header");
+  const layoutVersion = version === 1 ? 0 : raw["layoutVersion"];
+  if (typeof layoutVersion !== "number") return bad("header");
   const source = readSource(raw["source"], rootName);
   if (!source) return bad("source");
   const nodes = readNodes(raw["nodes"]);
   if (!nodes) return bad("file list");
-  const options = readOptions(raw["options"]);
-  if (!options) return bad("options");
   const scan = readScan(raw["scan"]);
   if (!scan) return bad("scan results");
+  // Version 1 kept the list under options.labyrinthNames.
+  const options = raw["options"];
+  const rawNames =
+    version === 1 && typeof options === "object" && options !== null
+      ? (options as Record<string, unknown>)["labyrinthNames"]
+      : raw["collapsedNames"];
+  let collapsedNames: string[] | undefined;
+  if (rawNames !== undefined) {
+    const names = readNames(rawNames);
+    if (!names) return bad("collapsed folders");
+    collapsedNames = names;
+  }
+  const focus = raw["focus"];
+  if (focus !== undefined && typeof focus !== "string") return bad("focus");
   let texts: Record<string, string> | null = null;
   if (raw["texts"] !== undefined) {
     texts = readTexts(raw["texts"]);
     if (!texts) return bad("file contents");
   }
-  return {
-    generatorVersion,
+  const snap: Snapshot = {
+    layoutVersion,
     rootName,
     tree: { source, nodes, truncated },
-    seed,
-    options,
-    fog,
     scan,
     texts,
   };
+  if (collapsedNames) snap.collapsedNames = collapsedNames;
+  if (typeof focus === "string") snap.focus = focus;
+  return snap;
 }
 
 // ---- the file --------------------------------------------------------------------------------
 
-/** `lce-<root>-<seed>.html`, with anything that is not safe in a file name (and whitespace) replaced by `-`. */
-export function snapshotFilename(rootName: string, seed: string): string {
+/** `lce-<root>-<stamp>.html` (stamp: the date), with anything unsafe in a file name (and whitespace) replaced by `-`. */
+export function snapshotFilename(rootName: string, stamp: string): string {
   const clean = (s: string): string => s.replace(/[\\/:*?"<>|\s\p{Cc}]/gu, "-").slice(0, 60);
-  return `lce-${clean(rootName)}-${clean(seed)}.html`;
+  return `lce-${clean(rootName)}-${clean(stamp)}.html`;
 }
 
 /** Makes script text safe to sit inside an inline <script>: no `</script` and no `<!--` can appear. */

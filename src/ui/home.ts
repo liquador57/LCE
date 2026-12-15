@@ -40,8 +40,7 @@ export type Home = {
 const PROGRESS_TEXT: Record<ProgressStage, string> = {
   resolve: "Resolving ref…",
   tree: "Fetching file tree…",
-  build: "Building dungeon…",
-  scan: "Scanning files…",
+  build: "Laying out folders…",
 };
 
 /** Turns a worker error into the sentence shown to the user. */
@@ -122,7 +121,11 @@ export function mountHome(root: HTMLElement, handlers: HomeHandlers): Home {
     "section",
     { className: "home-panel" },
     el("h1", {}, "Liquador's Code Explorer"),
-    el("p", { className: "tagline" }, "Turn a repository into a dungeon you can walk through."),
+    el(
+      "p",
+      { className: "tagline" },
+      "See a repository as a map of its folders. Explore it with mouse, keyboard, touch, or your hands.",
+    ),
     form,
     el("div", { className: "divider" }, "or"),
     el(

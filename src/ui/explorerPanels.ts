@@ -141,7 +141,8 @@ export function mountExplorerPanels(
   // ---- legend with the type filter ---------------------------------------------------------------
   const legendBox = el("section", "legend");
   legendBox.setAttribute("aria-label", "File types");
-  legendBox.hidden = narrow;
+  // Shown at the start only where it does not cover the folder list (the Types button toggles it).
+  legendBox.hidden = narrow || window.innerHeight < 860;
   const legendList = el("ul", "legend-list");
   const swatches: { el: HTMLElement; cat: FileCategory }[] = [];
   const legendButtons = new Map<FileCategory, HTMLButtonElement>();

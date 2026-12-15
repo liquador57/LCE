@@ -23,32 +23,3 @@ export type FileNode = {
 };
 
 export type FileTree = { source: SourceRef; nodes: FileNode[]; truncated: boolean };
-
-/**
- * How the folder map is arranged (spec-layouts.md): "procedural" is the seeded, organic map;
- * "down" and "right" are tidy trees growing top-down or left-to-right that ignore the seed.
- */
-export type Layout = "procedural" | "down" | "right";
-
-/** Rectangle in integer tile units. */
-export type Rect = { x: number; y: number; w: number; h: number };
-
-export type Room = {
-  id: string; // stable: derived from the primary folder path
-  folders: string[]; // primary folder + merged annex folders
-  kind: "entrance" | "room" | "labyrinth";
-  rect: Rect;
-  parent?: string;
-  doors: { x: number; y: number; to: string }[];
-  fileCount: number;
-  bytes: number;
-};
-
-export type Dungeon = {
-  generatorVersion: number;
-  seed: string;
-  layout: Layout;
-  rooms: Room[];
-  corridors: { from: string; to: string; tiles: [number, number][] }[];
-  bounds: { w: number; h: number };
-};
