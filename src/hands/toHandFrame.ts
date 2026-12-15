@@ -8,7 +8,7 @@ export type LandmarkerResultLike = {
   handedness: readonly (readonly { categoryName: string; score: number }[])[];
 };
 
-export function toHandFrame(t: number, r: LandmarkerResultLike): HandFrame {
+export function toHandFrame(t: number, r: LandmarkerResultLike, aspect?: number): HandFrame {
   const hands: HandSample[] = [];
   r.landmarks.forEach((points, i) => {
     const label = r.handedness[i]?.[0];
@@ -20,5 +20,5 @@ export function toHandFrame(t: number, r: LandmarkerResultLike): HandFrame {
       landmarks: points.map((p) => ({ x: p.x, y: p.y, z: p.z })),
     });
   });
-  return { t, hands };
+  return aspect === undefined ? { t, hands } : { t, hands, aspect };
 }

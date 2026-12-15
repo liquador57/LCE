@@ -9,8 +9,14 @@ export type Lm = { x: number; y: number; z: number };
  */
 export type HandSample = { handedness: "Left" | "Right"; score: number; landmarks: Lm[] };
 
-/** One tracker result. `t` in ms, strictly increasing. Empty `hands` = no hand seen. */
-export type HandFrame = { t: number; hands: HandSample[] };
+/**
+ * One tracker result. `t` in ms, strictly increasing. Empty `hands` = no hand seen. `aspect` is the camera
+ * image's width / height: normalized x and y have different pixel sizes, so distances need it (default 4/3).
+ */
+export type HandFrame = { t: number; hands: HandSample[]; aspect?: number };
+
+/** The camera image we ask for is 640 x 480. */
+export const DEFAULT_ASPECT = 4 / 3;
 
 /** MediaPipe's 21 hand landmark indices (from the Hand Landmarker model card). */
 export const LM = {

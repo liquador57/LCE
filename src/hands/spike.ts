@@ -5,6 +5,7 @@
 // With localStorage["lce.handsDebug"] = "1" it also shows the tracking rate and inference time.
 
 import { LM, type HandFrame } from "./landmarks";
+import { serializeFrames } from "./recorder";
 
 export type SpikeCursor = {
   onFrame(f: HandFrame, inferMs: number): void;
@@ -22,10 +23,38 @@ export function mountSpikeCursor(layer: HTMLElement): SpikeCursor {
   debug.hidden = localStorage.getItem("lce.handsDebug") !== "1";
   layer.append(dot, debug);
 
+  // Dev only: record 5 s of landmarks (numbers, never images) as a test fixture (tests/hands/recorded.test.ts).
+  let recording: HandFrame[] | null = null;
+  const record = document.createElement("button");
+  if (import.meta.env.DEV) {
+    record.type = "button";
+    record.className = "tool-btn hands-record";
+    record.textContent = "Record 5 s";
+    record.addEventListener("click", () => {
+      recording = [];
+      record.disabled = true;
+      setTimeout(() => {
+        const frames = recording ?? [];
+        recording = null;
+        record.disabled = false;
+        const url = URL.createObjectURL(
+          new Blob([serializeFrames(frames)], { type: "application/json" }),
+        );
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `hands-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }, 5000);
+    });
+    layer.append(record);
+  }
+
   const times: number[] = [];
   const infer: number[] = [];
   return {
     onFrame(f, inferMs) {
+      recording?.push(f);
       times.push(f.t);
       infer.push(inferMs);
       while (times.length > 30) times.shift();
@@ -50,6 +79,7 @@ export function mountSpikeCursor(layer: HTMLElement): SpikeCursor {
     dispose() {
       dot.remove();
       debug.remove();
+      record.remove();
     },
   };
 }

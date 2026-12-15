@@ -1,0 +1,13 @@
+{
+  "view": {
+    "w": 1280,
+    "h": 720
+  },
+  "counts": {
+    "tap": 1,
+    "back": 1,
+    "dragStart": 0,
+    "zoom": 0,
+    "cursorHidden": 0
+  }
+}

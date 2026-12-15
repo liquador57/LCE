@@ -56,7 +56,11 @@ scope.onmessage = (e: MessageEvent): void => {
         lastT = t;
         const t0 = performance.now();
         const result = landmarker.detectForVideo(bitmap, t);
-        post({ type: "result", frame: toHandFrame(t, result), inferMs: performance.now() - t0 });
+        post({
+          type: "result",
+          frame: toHandFrame(t, result, bitmap.width / bitmap.height),
+          inferMs: performance.now() - t0,
+        });
       } catch (err) {
         post({ type: "error", message: err instanceof Error ? err.message : String(err) });
       } finally {

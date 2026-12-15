@@ -18,6 +18,12 @@ describe("toHandFrame", () => {
     expect(f.hands[0]?.landmarks[3]).toEqual({ x: 0.03, y: 0.5, z: 0 });
   });
 
+  test("carries the image aspect when given", () => {
+    const r = { landmarks: [], handedness: [] };
+    expect(toHandFrame(1, r, 4 / 3)).toEqual({ t: 1, hands: [], aspect: 4 / 3 });
+    expect(toHandFrame(1, r)).toEqual({ t: 1, hands: [] });
+  });
+
   test("drops a hand without exactly 21 points", () => {
     const f = toHandFrame(1, {
       landmarks: [pts(20), pts(21)],

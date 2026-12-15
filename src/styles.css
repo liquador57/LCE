@@ -1054,3 +1054,9 @@ body.dragging #app {
   color: var(--lce-fg);
   font: 12px var(--lce-mono);
 }
+.hands-record {
+  position: fixed;
+  left: 12px;
+  bottom: 40px;
+  z-index: 40;
+}
