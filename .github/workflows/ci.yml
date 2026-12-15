@@ -18,7 +18,10 @@ jobs:
       - run: npx prettier --check src tests e2e scripts
       - run: npm run typecheck
       - run: npm test
+      # prebuild copies the hand-tracking runtime and checks the pinned model (scripts/hands-pack.mjs).
       - run: npm run build
+      # One script and one stylesheet for the app, a complete hand pack, no CDN references.
+      - run: npm run check:dist
   # Publishes the production build to GitHub Pages. Manual only: run the CI workflow from the
   # Actions tab ("Run workflow" on main). It is not automatic because this repo is private and
   # GitHub Pages needs a public repo (or a paid plan). Before the first run, enable

@@ -23,16 +23,16 @@ Implements [spec-explorer.md](spec-explorer.md). Read the spec first; section nu
 
 ## Phases
 
-| Phase | Tasks | Outcome |
-| --- | --- | --- |
-| 0. Setup | 1 | branch, green baseline |
-| 1. Hand-tracking spike | 2–7 | webcam → cursor in the real app; measured fps; CSP and build questions answered |
-| 2. Gesture logic (pure) | 8–15 | gestures recognized from landmark fixtures |
-| 3. Model and layout (pure) | 16–22 | grid layout, edges, palette, stats |
-| 4. Worker and view logic | 23–25 | worker serves layouts; command reducer |
-| 5. Explorer UI | 26–31 | the new explorer replaces the dungeon, mouse/keyboard/touch complete |
-| 6. Hands in the explorer | 32 | gestures drive the explorer |
-| 7. Removal and hardening | 33–38 | dungeon and 3D deleted, wording, privacy, build checks, docs |
+| Phase                      | Tasks | Outcome                                                                         |
+| -------------------------- | ----- | ------------------------------------------------------------------------------- |
+| 0. Setup                   | 1     | branch, green baseline                                                          |
+| 1. Hand-tracking spike     | 2–7   | webcam → cursor in the real app; measured fps; CSP and build questions answered |
+| 2. Gesture logic (pure)    | 8–15  | gestures recognized from landmark fixtures                                      |
+| 3. Model and layout (pure) | 16–22 | grid layout, edges, palette, stats                                              |
+| 4. Worker and view logic   | 23–25 | worker serves layouts; command reducer                                          |
+| 5. Explorer UI             | 26–31 | the new explorer replaces the dungeon, mouse/keyboard/touch complete            |
+| 6. Hands in the explorer   | 32    | gestures drive the explorer                                                     |
+| 7. Removal and hardening   | 33–38 | dungeon and 3D deleted, wording, privacy, build checks, docs                    |
 
 38 tasks.
 
@@ -86,7 +86,7 @@ overlay is replaced in task 32.
 - **Files:** `src/csp.ts` (new), `vite.config.ts` (imports it), `tests/csp.test.ts`.
 - **Interfaces:**
   ```ts
-  export const APP_CSP: string;                    // §6.3 "New"
+  export const APP_CSP: string; // §6.3 "New"
   export function cspDirectives(csp: string): Map<string, string[]>;
   ```
 - **Failing test first:** `tests/csp.test.ts`: `script-src` is exactly `'self' 'wasm-unsafe-eval'`;
@@ -111,12 +111,15 @@ overlay is replaced in task 32.
     | { type: "result"; frame: HandFrame; inferMs: number }
     | { type: "error"; message: string };
   // trackerClient.ts
-  export interface TrackerWorkerLike { postMessage(m: unknown, transfer?: Transferable[]): void;
-    onmessage: ((e: MessageEvent) => void) | null; onerror: ((e: ErrorEvent) => void) | null;
-    terminate(): void; }
+  export interface TrackerWorkerLike {
+    postMessage(m: unknown, transfer?: Transferable[]): void;
+    onmessage: ((e: MessageEvent) => void) | null;
+    onerror: ((e: ErrorEvent) => void) | null;
+    terminate(): void;
+  }
   export class TrackerClient {
     constructor(worker: TrackerWorkerLike);
-    init(baseUrl: string): Promise<"GPU" | "CPU">;   // tries GPU, falls back to CPU
+    init(baseUrl: string): Promise<"GPU" | "CPU">; // tries GPU, falls back to CPU
     /** Sends the frame unless one is in flight; returns false (and closes the bitmap) when dropped. */
     offer(t: number, bitmap: { close(): void }): boolean;
     onResult(cb: (f: HandFrame, inferMs: number) => void): void;
@@ -136,12 +139,17 @@ overlay is replaced in task 32.
 - **Interfaces:**
   ```ts
   /** Converts a HandLandmarkerResult-shaped object to our HandFrame; drops hands without 21 points. */
-  export function toHandFrame(t: number, r: { landmarks: {x:number;y:number;z:number}[][];
-    handedness: { categoryName: string; score: number }[][] }): HandFrame;
+  export function toHandFrame(
+    t: number,
+    r: {
+      landmarks: { x: number; y: number; z: number }[][];
+      handedness: { categoryName: string; score: number }[][];
+    },
+  ): HandFrame;
   ```
   The worker: on `init`, `FilesetResolver.forVisionTasks(baseUrl + "hands/wasm")` and
   `HandLandmarker.createFromOptions(..., { baseOptions: { modelAssetPath: baseUrl +
-  "hands/hand_landmarker.task", delegate }, runningMode: "VIDEO", numHands: 2 })`; on `frame`,
+"hands/hand_landmarker.task", delegate }, runningMode: "VIDEO", numHands: 2 })`; on `frame`,
   `detectForVideo(bitmap, t)`, `bitmap.close()`, post `result` with `inferMs`.
   Created from main with `new Worker(new URL("./hands/tracker.worker.ts", import.meta.url))`
   (classic). Record in the task notes which file Vite emits for it and that `index.html` still links
@@ -163,7 +171,9 @@ overlay is replaced in task 32.
 - **Interfaces:**
   ```ts
   export type CameraSession = { video: HTMLVideoElement; stop(): void };
-  export function startCamera(onFrame: (t: number, bitmap: ImageBitmap) => void): Promise<CameraSession>;
+  export function startCamera(
+    onFrame: (t: number, bitmap: ImageBitmap) => void,
+  ): Promise<CameraSession>;
   /** Plain-language message for a getUserMedia failure (§5). */
   export function cameraErrorMessage(e: unknown): string;
   ```
@@ -196,8 +206,7 @@ overlay is replaced in task 32.
   6. Real pack sizes and memory use (Task Manager / `performance.memory`).
 - **Decision:** if the worker route fails or fps < 30 with both delegates, switch to the main-thread
   fallback in §4.2 and lower the fps target; record the decision in the spec before Phase 2.
-- **Optional:** the owner records 5 s of landmarks per gesture with the dev recorder (added in task
-  15) for `tests/fixtures/hands/`.
+- **Optional:** the owner records 5 s of landmarks per gesture with the dev recorder (added in task 15) for `tests/fixtures/hands/`.
 
 ---
 
@@ -212,8 +221,17 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
   ```ts
   export type PoseName = "point" | "pinch" | "openPalm" | "fist" | "relaxed";
   /** A 21-point hand at (cx, cy) in image coords, `size` = wrist→middle-MCP distance. */
-  export function makeHand(pose: PoseName, o: { cx: number; cy: number; size: number;
-    handedness?: "Left" | "Right"; noise?: number; seed?: string }): HandSample;
+  export function makeHand(
+    pose: PoseName,
+    o: {
+      cx: number;
+      cy: number;
+      size: number;
+      handedness?: "Left" | "Right";
+      noise?: number;
+      seed?: string;
+    },
+  ): HandSample;
   /** Timed frames at `fps`, interpolating position between keyframes and switching poses at given times. */
   export function sequence(fps: number, keys: { t: number; hands: HandSample[] }[]): HandFrame[];
   ```
@@ -229,7 +247,12 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
   ```ts
   export type OneEuroParams = { minCutoff: number; beta: number; dCutoff: number };
   export type OneEuroState = { x: number; dx: number; t: number } | null;
-  export function oneEuro(s: OneEuroState, x: number, tMs: number, p: OneEuroParams): { s: OneEuroState; y: number };
+  export function oneEuro(
+    s: OneEuroState,
+    x: number,
+    tMs: number,
+    p: OneEuroParams,
+  ): { s: OneEuroState; y: number };
   export const CURSOR_FILTER: OneEuroParams; // §4.5 starting values
   ```
 - **Failing test first:** first sample passes through; a constant signal stays constant; seeded
@@ -243,9 +266,23 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
 - **Files:** `src/hands/pose.ts`, `tests/hands/pose.test.ts`.
 - **Interfaces:**
   ```ts
-  export const LM: { WRIST: 0; THUMB_TIP: 4; INDEX_PIP: 6; INDEX_TIP: 8; MIDDLE_MCP: 9; PINKY_MCP: 17; PINKY_TIP: 20; /* … */ };
+  export const LM: {
+    WRIST: 0;
+    THUMB_TIP: 4;
+    INDEX_PIP: 6;
+    INDEX_TIP: 8;
+    MIDDLE_MCP: 9;
+    PINKY_MCP: 17;
+    PINKY_TIP: 20; /* … */
+  };
   export function handSize(h: HandSample): number;
-  export function extendedFingers(h: HandSample): { thumb: boolean; index: boolean; middle: boolean; ring: boolean; pinky: boolean };
+  export function extendedFingers(h: HandSample): {
+    thumb: boolean;
+    index: boolean;
+    middle: boolean;
+    ring: boolean;
+    pinky: boolean;
+  };
   export function pinchRatio(h: HandSample): number;
   export type Pose = "point" | "pinch" | "openPalm" | "other";
   /** `wasPinching` gives the hysteresis of §4.4 (enter < 0.25, leave > 0.40). */
@@ -301,7 +338,12 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
 - **Interfaces:**
   ```ts
   /** Zoom factor and centre from two points moving from (a0, b0) to (a1, b1); also the pan of the midpoint. */
-  export function twoPointZoom(a0: Pt, b0: Pt, a1: Pt, b1: Pt): { factor: number; cx: number; cy: number; dx: number; dy: number };
+  export function twoPointZoom(
+    a0: Pt,
+    b0: Pt,
+    a1: Pt,
+    b1: Pt,
+  ): { factor: number; cx: number; cy: number; dx: number; dy: number };
   ```
 - **Failing test first:** `twoPointZoom`: points moving apart to twice the distance give factor 2
   around the midpoint; equal points do not divide by zero. Gestures: two pinching hands moving apart
@@ -317,8 +359,15 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
 - **Interfaces:**
   ```ts
   export type ActiveBox = { x0: number; y0: number; x1: number; y1: number }; // §4.5 default
-  export function toScreen(p: { x: number; y: number }, box: ActiveBox, view: { w: number; h: number }): { x: number; y: number }; // mirrors x, clamps
-  export function pickHands(f: HandFrame, dominant: "Left" | "Right"): { primary: HandSample | null; secondary: HandSample | null };
+  export function toScreen(
+    p: { x: number; y: number },
+    box: ActiveBox,
+    view: { w: number; h: number },
+  ): { x: number; y: number }; // mirrors x, clamps
+  export function pickHands(
+    f: HandFrame,
+    dominant: "Left" | "Right",
+  ): { primary: HandSample | null; secondary: HandSample | null };
   ```
 - **Failing test first:** palm held 400 ms emits one `back`; `cursor.progress` rises from 0 to 1 over
   the hold; holding longer does not emit a second `back`; dropping the palm 300 ms re-arms it.
@@ -350,11 +399,22 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
   `src/signals/signals.ts:63` (signals re-exports it until task 33).
 - **Interfaces:**
   ```ts
-  export type FileCategory = "ts" | "js" | "style" | "markup" | "data" | "docs" | "media" | "config" | "test" | "code" | "other";
+  export type FileCategory =
+    | "ts"
+    | "js"
+    | "style"
+    | "markup"
+    | "data"
+    | "docs"
+    | "media"
+    | "config"
+    | "test"
+    | "code"
+    | "other";
   export const CATEGORY_ORDER: readonly FileCategory[];
   export const CATEGORY_LABEL: Record<FileCategory, string>;
-  export function categorize(path: string, ext: string): FileCategory;   // §9.1, first match wins
-  export function extTag(path: string, ext: string): string;            // "TS", "TSX", "FILE", max 5 chars + "…"
+  export function categorize(path: string, ext: string): FileCategory; // §9.1, first match wins
+  export function extTag(path: string, ext: string): string; // "TS", "TSX", "FILE", max 5 chars + "…"
   export function isTestFile(path: string): boolean;
   ```
 - **Failing test first:** a table of about 40 paths (`src/a.ts`→ts, `src/a.test.ts`→test,
@@ -368,8 +428,17 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
 - **Files:** `src/render/palette.ts`, `src/styles.css` (`:root` defaults), `tests/render/palette.test.ts`.
 - **Interfaces:**
   ```ts
-  export type CardTheme = { page: string; card: string; cardBorder: string; edge: string; text: string; muted: string;
-    accent: string; ink: string; categories: Record<FileCategory, string> };
+  export type CardTheme = {
+    page: string;
+    card: string;
+    cardBorder: string;
+    edge: string;
+    text: string;
+    muted: string;
+    accent: string;
+    ink: string;
+    categories: Record<FileCategory, string>;
+  };
   export const CARD_THEMES: { default: CardTheme; highContrast: CardTheme }; // §9.2 values
   ```
   `UI_COLORS` (`palette.ts:94`) gets the neutral values; its CSS defaults stay in sync as today.
@@ -397,8 +466,14 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
 - **Files:** `src/layout/compact.ts`, `tests/layout/compact.test.ts`.
 - **Interfaces:**
   ```ts
-  export type CompactNode = { id: string; label: string; folders: string[]; node: FolderNode; children: CompactNode[] };
-  export function compactChains(root: FolderNode): CompactNode;   // iterative
+  export type CompactNode = {
+    id: string;
+    label: string;
+    folders: string[];
+    node: FolderNode;
+    children: CompactNode[];
+  };
+  export function compactChains(root: FolderNode): CompactNode; // iterative
   ```
 - **Failing test first:** `a/b/c/x.ts` gives one card labelled `a/b/c` with id `a/b/c`; a folder with
   a file is not merged into its child; a folder with two subfolders is not merged; the root is never
@@ -414,7 +489,10 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
   ```ts
   export const LAYOUT_VERSION = 1;
   export const CELL = { cardW: 240, cardH: 136, gapX: 48, gapY: 40 } as const;
-  export function layoutGrid(root: CompactNode, stats: (n: CompactNode) => CardStats): Omit<GridLayout, "edges">;
+  export function layoutGrid(
+    root: CompactNode,
+    stats: (n: CompactNode) => CardStats,
+  ): Omit<GridLayout, "edges">;
   export function shelfWidth(blocks: readonly { w: number; h: number }[]): number; // §7.2
   ```
 - **Failing test first:**
@@ -493,12 +571,26 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
 - **Files:** `src/view/state.ts`, `src/input/commands.ts`, `tests/view/state.test.ts`.
 - **Interfaces:** `Command` from §11, plus
   ```ts
-  export type ViewState = { selected: string | null; focused: string | null; sheet: string | null;
-    file: string | null; filter: ReadonlySet<FileCategory>; camera: { x: number; y: number; zoom: number } };
-  export type Effect = { type: "loadFolderFiles"; cardId: string } | { type: "loadFile"; path: string }
-    | { type: "animateCamera"; to: { x: number; y: number; zoom: number } } | { type: "announce"; text: string }
-    | { type: "openSearch" } | { type: "openHelp" };
-  export function reduce(s: ViewState, c: Command, ctx: { index: CardIndex; view: { w: number; h: number } }): { state: ViewState; effects: Effect[] };
+  export type ViewState = {
+    selected: string | null;
+    focused: string | null;
+    sheet: string | null;
+    file: string | null;
+    filter: ReadonlySet<FileCategory>;
+    camera: { x: number; y: number; zoom: number };
+  };
+  export type Effect =
+    | { type: "loadFolderFiles"; cardId: string }
+    | { type: "loadFile"; path: string }
+    | { type: "animateCamera"; to: { x: number; y: number; zoom: number } }
+    | { type: "announce"; text: string }
+    | { type: "openSearch" }
+    | { type: "openHelp" };
+  export function reduce(
+    s: ViewState,
+    c: Command,
+    ctx: { index: CardIndex; view: { w: number; h: number } },
+  ): { state: ViewState; effects: Effect[] };
   ```
 - **Failing test first:** `activate` on a card selects it; on the selected card opens the sheet
   (`loadFolderFiles`); on a card under 48 px tall on screen focuses instead (§4.5); `back` unwinds
@@ -542,10 +634,20 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
   `e2e/explorer.spec.ts`.
 - **Interfaces:**
   ```ts
-  export function showCodeExplorer(root: HTMLElement, client: WorkerClient, layout: GridLayout, repoName: string,
-    opts: { shareUrl(): string | null; isSnapshot: boolean; exportEnabled: boolean; exportSnapshot: (t: boolean) => Promise<{ filename: string; capped: boolean }> },
-    onMounted?: (api: ExplorerApi) => void): () => void;
-  export function keyToCommand(e: { key: string; shiftKey: boolean }): Command | null;   // §10.2 table
+  export function showCodeExplorer(
+    root: HTMLElement,
+    client: WorkerClient,
+    layout: GridLayout,
+    repoName: string,
+    opts: {
+      shareUrl(): string | null;
+      isSnapshot: boolean;
+      exportEnabled: boolean;
+      exportSnapshot: (t: boolean) => Promise<{ filename: string; capped: boolean }>;
+    },
+    onMounted?: (api: ExplorerApi) => void,
+  ): () => void;
+  export function keyToCommand(e: { key: string; shiftKey: boolean }): Command | null; // §10.2 table
   // link.ts: LinkState becomes { src; lv: number; focus?: string; collapsed?: string[] }
   ```
   Pointer adapter: drag → `panBy`, click → `activate`, dblclick → `focusSelected`, wheel → `zoomAt`,
@@ -621,9 +723,17 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
   delete `src/hands/spike.ts` (its dev recorder button moves into `handUi.ts`), `tests/hands/adapter.test.ts`, `e2e/hands.spec.ts`.
 - **Interfaces:**
   ```ts
-  export function toCommands(e: GestureEvent, view: { w: number; h: number }, box: ActiveBox): Command[];
+  export function toCommands(
+    e: GestureEvent,
+    view: { w: number; h: number },
+    box: ActiveBox,
+  ): Command[];
   export function hintFor(state: { hovered: boolean; sheetOpen: boolean; mode: string }): string;
-  declare global { interface Window { __lceInjectHands?: (frames: HandFrame[]) => Promise<void> } }
+  declare global {
+    interface Window {
+      __lceInjectHands?: (frames: HandFrame[]) => Promise<void>;
+    }
+  }
   ```
 - **Failing test first:** unit: `tap` → `activate` at the mapped point; `dragMove` → `panBy` with the
   sign that moves the content with the hand; `zoom` → `zoomAt`; `back` → `back`; `hintFor` texts.
@@ -709,45 +819,64 @@ All of phase 2 is pure TypeScript under `src/hands/`, tested in Node with synthe
 
 ## Task summary
 
-| # | Task | Gate |
-| --- | --- | --- |
-| 1 | Branch and baseline | ⛔ |
-| 2 | MediaPipe dependency and hand-pack script | ⛔ |
-| 3 | CSP as a tested constant | |
-| 4 | Tracker protocol and client with backpressure | |
-| 5 | Tracker worker | |
-| 6 | Camera control and spike cursor | |
-| 7 | Spike check with a real webcam | ⛔ |
-| 8 | Synthetic hand poses | |
-| 9 | One Euro filter | |
-| 10 | Pose features and classification | |
-| 11 | Gestures: cursor, freeze, hand lost | |
-| 12 | Pinch tap and pinch drag | |
-| 13 | Two-hand pinch zoom (shared with touch) | |
-| 14 | Open palm back, mapping to the screen | |
-| 15 | Landmark recorder and recorded fixtures | |
-| 16 | File categories | |
-| 17 | Neutral theme and file-type palette | |
-| 18 | Folder model, collapsed folders, card stats | |
-| 19 | Chain compaction | |
-| 20 | Grid layout | |
-| 21 | Edge routing | |
-| 22 | Hit testing and spatial navigation | |
-| 23 | Worker: layouts, folder files, file details | |
-| 24 | Layout performance tests | |
-| 25 | View state and command reducer | |
-| 26 | Card renderer | |
-| 27 | Explorer controller, switch-over, links | |
-| 28 | File sheet and file details | |
-| 29 | Legend, type filter, search | |
-| 30 | Touch, help, accessibility | |
-| 31 | Snapshot v2 | |
-| 32 | Gestures drive the explorer | |
-| 33 | Delete the dungeon and the 3D view | |
-| 34 | Wording sweep | |
-| 35 | Privacy guarantees as tests | |
-| 36 | Build check in CI | |
-| 37 | End-to-end performance on 5,000 files | |
-| 38 | Docs | ⛔ |
+| #   | Task                                          | Gate |
+| --- | --------------------------------------------- | ---- |
+| 1   | Branch and baseline                           | ⛔   |
+| 2   | MediaPipe dependency and hand-pack script     | ⛔   |
+| 3   | CSP as a tested constant                      |      |
+| 4   | Tracker protocol and client with backpressure |      |
+| 5   | Tracker worker                                |      |
+| 6   | Camera control and spike cursor               |      |
+| 7   | Spike check with a real webcam                | ⛔   |
+| 8   | Synthetic hand poses                          |      |
+| 9   | One Euro filter                               |      |
+| 10  | Pose features and classification              |      |
+| 11  | Gestures: cursor, freeze, hand lost           |      |
+| 12  | Pinch tap and pinch drag                      |      |
+| 13  | Two-hand pinch zoom (shared with touch)       |      |
+| 14  | Open palm back, mapping to the screen         |      |
+| 15  | Landmark recorder and recorded fixtures       |      |
+| 16  | File categories                               |      |
+| 17  | Neutral theme and file-type palette           |      |
+| 18  | Folder model, collapsed folders, card stats   |      |
+| 19  | Chain compaction                              |      |
+| 20  | Grid layout                                   |      |
+| 21  | Edge routing                                  |      |
+| 22  | Hit testing and spatial navigation            |      |
+| 23  | Worker: layouts, folder files, file details   |      |
+| 24  | Layout performance tests                      |      |
+| 25  | View state and command reducer                |      |
+| 26  | Card renderer                                 |      |
+| 27  | Explorer controller, switch-over, links       |      |
+| 28  | File sheet and file details                   |      |
+| 29  | Legend, type filter, search                   |      |
+| 30  | Touch, help, accessibility                    |      |
+| 31  | Snapshot v2                                   |      |
+| 32  | Gestures drive the explorer                   |      |
+| 33  | Delete the dungeon and the 3D view            |      |
+| 34  | Wording sweep                                 |      |
+| 35  | Privacy guarantees as tests                   |      |
+| 36  | Build check in CI                             |      |
+| 37  | End-to-end performance on 5,000 files         |      |
+| 38  | Docs                                          | ⛔   |
 
 Phases 2 and 3 do not depend on each other and can run in parallel once Phase 1 is done.
+
+---
+
+## Status (2026-12-15)
+
+Done on `build/explorer`, in this order: tasks 1–6, 8–26, then 27–33 together (the dungeon was removed
+in the same change that switched `main.ts`, instead of keeping both alive until task 33), then 34–38.
+Deviations are recorded in [spec-explorer.md §16](spec-explorer.md#16-what-implementation-settled-2026-12-15).
+
+Not done:
+
+- **Task 7 (owner, real webcam).** Run `npm run build && npm run preview`, open the printed address,
+  load a folder, press _Turn on camera_ and check: the cursor follows the index fingertip, mirrored;
+  the fps and inference time (run `localStorage["lce.handsDebug"] = "1"` in the console first; a
+  readout appears bottom left, also naming the hands MediaPipe sees); which hand it calls "Left" when
+  you raise your right hand. Optionally
+  record a few gestures with _Record 5 s_ (dev server) into `tests/fixtures/hands/`.
+- **Task 38's gate (owner):** review the README and decide on new screenshots; `docs/media/` still
+  holds the old dungeon images, which nothing links to any more.

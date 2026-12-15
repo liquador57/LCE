@@ -21,7 +21,7 @@ LCE stops being a dungeon. It becomes a plain code explorer:
 2. **Lines between cards** follow the real parent/child structure and are routed orthogonally in the
    gutters, so they never pass through a card and never cross each other.
 3. Cards show the folder's name, path, file counts and a **breakdown of its files by type**. Every
-   type has a colour that passes contrast checks *and* a text tag, so colour is never the only cue.
+   type has a colour that passes contrast checks _and_ a text tag, so colour is never the only cue.
 4. You can drive it with **your hands through the webcam**: point to move a cursor, pinch to open,
    pinch and drag to pan, pinch with both hands to zoom, show an open palm to go back. Tracking runs
    on the device, in a Web Worker, with a locally bundled model. The camera is off until you click.
@@ -102,15 +102,15 @@ showExplorer (ui/app.ts) ─► scenes.ts → raster.ts TileGrid ─► Renderer
 
 ### 2.3 Constraints that are enforced in code today
 
-| Constraint | Where |
-| --- | --- |
-| CSP (production only) | `vite.config.ts:3-4`, injected by `productionCsp()` at `vite.config.ts:8-21` |
-| One JS file and one CSS file | `vite.config.ts:30-33` (`codeSplitting: false`); the reason is the snapshot, which inlines every `<script src>` and stylesheet of `index.html` (`ui/snapshot.ts:269-299`) |
-| Worker inside the one JS file | `worker/client.ts:4-6` (`?worker&inline`), classic format at `vite.config.ts:26-27` |
-| Snapshot CSP: no network at all | `ui/snapshot.ts:21-22` |
-| No web fonts | system font stacks only (`styles.css:33-34`); no `@font-face` anywhere. Note: the CSP does not literally block fonts today (`default-src 'self'` would allow same-origin fonts). Section 6.3 adds `font-src 'none'` so the rule is enforced, not just followed. |
-| Deterministic output | key order fixed at `generate.ts:48-56`; code-unit path order `core/paths.ts:7`; prototype-free records `core/records.ts:6` |
-| No tokens, only public GitHub API | `scanner/github.ts:7-8`; README and `docs/spec.md:253` say "no token support" |
+| Constraint                        | Where                                                                                                                                                                                                                                                           |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CSP (production only)             | `vite.config.ts:3-4`, injected by `productionCsp()` at `vite.config.ts:8-21`                                                                                                                                                                                    |
+| One JS file and one CSS file      | `vite.config.ts:30-33` (`codeSplitting: false`); the reason is the snapshot, which inlines every `<script src>` and stylesheet of `index.html` (`ui/snapshot.ts:269-299`)                                                                                       |
+| Worker inside the one JS file     | `worker/client.ts:4-6` (`?worker&inline`), classic format at `vite.config.ts:26-27`                                                                                                                                                                             |
+| Snapshot CSP: no network at all   | `ui/snapshot.ts:21-22`                                                                                                                                                                                                                                          |
+| No web fonts                      | system font stacks only (`styles.css:33-34`); no `@font-face` anywhere. Note: the CSP does not literally block fonts today (`default-src 'self'` would allow same-origin fonts). Section 6.3 adds `font-src 'none'` so the rule is enforced, not just followed. |
+| Deterministic output              | key order fixed at `generate.ts:48-56`; code-unit path order `core/paths.ts:7`; prototype-free records `core/records.ts:6`                                                                                                                                      |
+| No tokens, only public GitHub API | `scanner/github.ts:7-8`; README and `docs/spec.md:253` say "no token support"                                                                                                                                                                                   |
 
 ### 2.4 What survives, changes or is deleted
 
@@ -125,20 +125,20 @@ showExplorer (ui/app.ts) ─► scenes.ts → raster.ts TileGrid ─► Renderer
 
 **Changes:**
 
-| Module | Change |
-| --- | --- |
-| `core/types.ts` | drop `Layout`, `Rect`-as-tiles, `Room`, `Dungeon` (`types.ts:31-54`); add `GridLayout`, `Card`, `Edge` |
-| `core/labyrinths.ts` | renamed `core/collapsed.ts` (`DEFAULT_COLLAPSED`, `isInCollapsed`); same list, same sealing rule |
-| `generator/folders.ts` | moves to `model/folders.ts`; `labyrinth` field renamed `collapsed` |
-| `signals/signals.ts` | only `isTestFile` (`signals.ts:63`) survives, moved to `model/fileType.ts`; the rest (boss, trap, monster, cobweb, glow) is deleted |
-| `worker/protocol.ts`, `worker/handler.ts` | `generate`/`roomInterior`/`fileChamber` (`protocol.ts:16-18`, `handler.ts:410-480`) become `layout`, `folderFiles`, `fileDetails` |
-| `render/palette.ts` | new neutral theme; adds the file-type palette; keeps `UI_COLORS` structure and its contrast test |
-| `ui/app.ts` | rewritten as the explorer controller (cards, commands, hands); about 1,000 lines become smaller modules |
-| `ui/panels.ts`, `ui/panelsLogic.ts` | details panel for folders and files; breadcrumbs, `sliceCode`, `clipLine` survive; legend and signal rows are replaced |
-| `ui/a11y.ts`, `ui/helpLogic.ts`, `ui/helpOverlay.ts` | new item lists and help text |
-| `link/link.ts` | no seed, fog, rooms or layout; new version key; optional focus path |
-| `ui/snapshot.ts`, `main.ts` | snapshot format v2 without seed and fog; boot flow without "dungeon" |
-| `vite.config.ts` | CSP and the hand-tracking pack (section 6) |
+| Module                                               | Change                                                                                                                              |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `core/types.ts`                                      | drop `Layout`, `Rect`-as-tiles, `Room`, `Dungeon` (`types.ts:31-54`); add `GridLayout`, `Card`, `Edge`                              |
+| `core/labyrinths.ts`                                 | renamed `core/collapsed.ts` (`DEFAULT_COLLAPSED`, `isInCollapsed`); same list, same sealing rule                                    |
+| `generator/folders.ts`                               | moves to `model/folders.ts`; `labyrinth` field renamed `collapsed`                                                                  |
+| `signals/signals.ts`                                 | only `isTestFile` (`signals.ts:63`) survives, moved to `model/fileType.ts`; the rest (boss, trap, monster, cobweb, glow) is deleted |
+| `worker/protocol.ts`, `worker/handler.ts`            | `generate`/`roomInterior`/`fileChamber` (`protocol.ts:16-18`, `handler.ts:410-480`) become `layout`, `folderFiles`, `fileDetails`   |
+| `render/palette.ts`                                  | new neutral theme; adds the file-type palette; keeps `UI_COLORS` structure and its contrast test                                    |
+| `ui/app.ts`                                          | rewritten as the explorer controller (cards, commands, hands); about 1,000 lines become smaller modules                             |
+| `ui/panels.ts`, `ui/panelsLogic.ts`                  | details panel for folders and files; breadcrumbs, `sliceCode`, `clipLine` survive; legend and signal rows are replaced              |
+| `ui/a11y.ts`, `ui/helpLogic.ts`, `ui/helpOverlay.ts` | new item lists and help text                                                                                                        |
+| `link/link.ts`                                       | no seed, fog, rooms or layout; new version key; optional focus path                                                                 |
+| `ui/snapshot.ts`, `main.ts`                          | snapshot format v2 without seed and fog; boot flow without "dungeon"                                                                |
+| `vite.config.ts`                                     | CSP and the hand-tracking pack (section 6)                                                                                          |
 
 **Deleted:** `generator/cap.ts`, `generator/place.ts`, `generator/interior.ts`,
 `generator/generate.ts`, `render/raster.ts`, `render/glyphs.ts`, `render/renderer.ts` (replaced by
@@ -176,14 +176,14 @@ from the bundle. A 3D view of the card grid could come back later as its own fea
 **Recommendation: MediaPipe Tasks Vision, `HandLandmarker`, package `@mediapipe/tasks-vision`, pinned
 to an exact version.**
 
-| Option | Landmarks | Runs where | Notes |
-| --- | --- | --- | --- |
-| **MediaPipe Tasks Vision `HandLandmarker`** | 21 per hand, normalized `x, y, z`, plus world coordinates in metres and handedness `Left`/`Right` per hand | WASM (CPU or GPU delegate) | Maintained by Google. Web running modes are `IMAGE` and `VIDEO` (no live-stream mode on web: call `detectForVideo` per frame). Options `numHands` (default 1), `minHandDetectionConfidence`, `minHandPresenceConfidence`, `minTrackingConfidence` (defaults 0.5). Accepts `ImageBitmap`, `OffscreenCanvas`, `ImageData`, `HTMLVideoElement`. Google's own guidance is to run the blocking `VIDEO` calls in a Web Worker on web, and it documents self-hosting the runtime under a strict CSP. |
-| MediaPipe `GestureRecognizer` | same landmarks plus canned gestures | WASM | Canned set is `None, Closed_Fist, Open_Palm, Pointing_Up, Thumb_Down, Thumb_Up, Victory, ILoveYou`. No pinch, which is our core gesture, and a bigger model [unverified size]. We classify our gestures from landmarks ourselves instead. |
-| Legacy `@mediapipe/hands` (solutions API) | 21 | WASM | Superseded by Tasks Vision [unverified: deprecation status]. |
-| TensorFlow.js `hand-pose-detection` | 21 | tfjs WebGL/WASM backend, or the MediaPipe runtime | Adds the tfjs runtime on top of a model [unverified: size and maintenance status]. |
-| Handtrack.js | bounding boxes only | tfjs | No fingertips, so no pinch or pointing [unverified]. |
-| ONNX Runtime Web + a third-party hand model | depends on model | WASM/WebGPU | No first-party hand model; we would own the pre- and post-processing [unverified]. |
+| Option                                      | Landmarks                                                                                                  | Runs where                                        | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **MediaPipe Tasks Vision `HandLandmarker`** | 21 per hand, normalized `x, y, z`, plus world coordinates in metres and handedness `Left`/`Right` per hand | WASM (CPU or GPU delegate)                        | Maintained by Google. Web running modes are `IMAGE` and `VIDEO` (no live-stream mode on web: call `detectForVideo` per frame). Options `numHands` (default 1), `minHandDetectionConfidence`, `minHandPresenceConfidence`, `minTrackingConfidence` (defaults 0.5). Accepts `ImageBitmap`, `OffscreenCanvas`, `ImageData`, `HTMLVideoElement`. Google's own guidance is to run the blocking `VIDEO` calls in a Web Worker on web, and it documents self-hosting the runtime under a strict CSP. |
+| MediaPipe `GestureRecognizer`               | same landmarks plus canned gestures                                                                        | WASM                                              | Canned set is `None, Closed_Fist, Open_Palm, Pointing_Up, Thumb_Down, Thumb_Up, Victory, ILoveYou`. No pinch, which is our core gesture, and a bigger model [unverified size]. We classify our gestures from landmarks ourselves instead.                                                                                                                                                                                                                                                     |
+| Legacy `@mediapipe/hands` (solutions API)   | 21                                                                                                         | WASM                                              | Superseded by Tasks Vision [unverified: deprecation status].                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| TensorFlow.js `hand-pose-detection`         | 21                                                                                                         | tfjs WebGL/WASM backend, or the MediaPipe runtime | Adds the tfjs runtime on top of a model [unverified: size and maintenance status].                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Handtrack.js                                | bounding boxes only                                                                                        | tfjs                                              | No fingertips, so no pinch or pointing [unverified].                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ONNX Runtime Web + a third-party hand model | depends on model                                                                                           | WASM/WebGPU                                       | No first-party hand model; we would own the pre- and post-processing [unverified].                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Why HandLandmarker: it gives exactly what the gesture set needs (fingertips, handedness, two hands),
 it is the maintained option, it takes an `ImageBitmap` so it can run in a worker, and its docs cover
@@ -192,7 +192,7 @@ landmarks alone are enough and `GestureRecognizer` would add size without adding
 
 Settings: `runningMode: "VIDEO"`, `numHands: 2`, confidences at the 0.5 defaults to start, tuned in
 the spike. Delegate: try `"GPU"` and fall back to `"CPU"`; whether the GPU delegate works inside a
-worker is **[unverified]** and is one of the spike's questions.
+worker was checked during implementation: it does (headless Chromium chose GPU through SwiftShader; `e2e/camera.spec.ts` reports the delegate).
 
 ### 4.2 Architecture
 
@@ -222,7 +222,7 @@ rAF loop: applies the latest commands, draws cards and the hand cursor
   (inline, `worker/client.ts:4-6`); the tracker is its own file so its runtime is downloaded only
   when the camera is turned on (section 6).
 - **Fallback if the spike finds the worker route blocked** (for example the runtime refuses to load
-  in a worker [unverified]): run `detectForVideo` on the main thread, but only every other frame and
+  in a worker; this did not happen, see section 16): run `detectForVideo` on the main thread, but only every other frame and
   only inside `requestVideoFrameCallback`, and accept a lower fps target. The spike decides; the
   rest of the design does not depend on where inference runs, because gestures consume `HandFrame`s
   from either source.
@@ -237,8 +237,7 @@ type HandSample = { handedness: "Left" | "Right"; score: number; landmarks: Lm[]
 type HandFrame = { t: number; hands: HandSample[] };
 ```
 
-Landmark indices used below (MediaPipe hand model [unverified: numbering checked from memory, not
-from the docs in this session]): 0 wrist; thumb 1–4 (4 tip); index 5–8 (5 MCP, 6 PIP, 8 tip);
+Landmark indices used below (from the Hand Landmarker model card, checked during implementation): 0 wrist; thumb 1–4 (4 tip); index 5–8 (5 MCP, 6 PIP, 8 tip);
 middle 9–12 (9 MCP); ring 13–16; pinky 17–20. The spike's first recorded fixture confirms them.
 
 ### 4.4 Gesture table
@@ -246,14 +245,14 @@ middle 9–12 (9 MCP); ring 13–16; pinky 17–20. The spike's first recorded f
 All thresholds are relative to the hand's own size, `s = dist(lm0, lm9)` (wrist to middle-finger
 MCP), so they work near and far from the camera. Starting values; the spike and fixtures tune them.
 
-| Gesture | Pose definition | Confirmed when | Action | Mouse / keyboard / touch equivalent |
-| --- | --- | --- | --- | --- |
-| **Point** | index extended; middle, ring, pinky curled (thumb ignored) | 2 consecutive frames | cursor follows the index tip (8) | mouse move / arrow keys move selection |
-| **Pinch tap** | pinch ratio `dist(4,8)/s` < 0.25 to enter, > 0.40 to leave (hysteresis) | enter held ≥ 60 ms (≥ 2 frames), released within 500 ms, cursor moved < 20 px | **activate** at the cursor (folder: select, then open its file sheet on a second tap; file: open details) | click / Enter / tap |
-| **Pinch drag** | pinch held | held > 500 ms **or** moved ≥ 20 px while pinched | **pan** by the cursor delta; ends on release | drag / Shift+arrows / one-finger drag |
-| **Two-hand pinch** | both hands pinching | second hand's pinch begins within 300 ms of the first, or while the first is held | **zoom** by the ratio of the distance between the two pinch points, around their midpoint; changes < 2% ignored | wheel / `+` `-` / two-finger pinch |
-| **Open palm** | all five fingers extended and spread (index tip to pinky tip > 1.2 s) | held 400 ms (a ring fills around the cursor) | **back** (close sheet → unfocus → parent folder); then needs the palm to drop for 300 ms before it can fire again | Escape / Backspace / back button |
-| (any other pose, e.g. a fist) | none of the above | immediately | cursor **freezes** and dims: a "clutch" to reposition the hand without moving the cursor | n/a |
+| Gesture                       | Pose definition                                                         | Confirmed when                                                                    | Action                                                                                                            | Mouse / keyboard / touch equivalent    |
+| ----------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| **Point**                     | index extended; middle, ring, pinky curled (thumb ignored)              | 2 consecutive frames                                                              | cursor follows the index tip (8)                                                                                  | mouse move / arrow keys move selection |
+| **Pinch tap**                 | pinch ratio `dist(4,8)/s` < 0.25 to enter, > 0.40 to leave (hysteresis) | enter held ≥ 60 ms (≥ 2 frames), released within 500 ms, cursor moved < 20 px     | **activate** at the cursor (folder: select, then open its file sheet on a second tap; file: open details)         | click / Enter / tap                    |
+| **Pinch drag**                | pinch held                                                              | held > 500 ms **or** moved ≥ 20 px while pinched                                  | **pan** by the cursor delta; ends on release                                                                      | drag / Shift+arrows / one-finger drag  |
+| **Two-hand pinch**            | both hands pinching                                                     | second hand's pinch begins within 300 ms of the first, or while the first is held | **zoom** by the ratio of the distance between the two pinch points, around their midpoint; changes < 2% ignored   | wheel / `+` `-` / two-finger pinch     |
+| **Open palm**                 | all five fingers extended and spread (index tip to pinky tip > 1.2 s)   | held 400 ms (a ring fills around the cursor)                                      | **back** (close sheet → unfocus → parent folder); then needs the palm to drop for 300 ms before it can fire again | Escape / Backspace / back button       |
+| (any other pose, e.g. a fist) | none of the above                                                       | immediately                                                                       | cursor **freezes** and dims: a "clutch" to reposition the hand without moving the cursor                          | n/a                                    |
 
 A finger counts as extended when `dist(lm0, tip) > 1.15 × dist(lm0, pip)`; the thumb when
 `dist(lm4, lm17) > 0.9 × s` [initial values, tuned with fixtures].
@@ -285,7 +284,7 @@ the moment of the pinch.
 - Setting **Dominant hand: Right (default) / Left**, saved in `localStorage` (a preference, not data).
 - With one hand visible, it drives the cursor whatever its handedness. With two hands visible, the
   dominant hand drives the cursor and the other only matters for two-hand zoom.
-- MediaPipe reports handedness per hand; whether it assumes a mirrored image is **[unverified]**.
+- MediaPipe reports handedness per hand as the **subject's** own hand (model card: not the viewer's).
   The mapping layer normalizes it once, from a recorded fixture, so the rest of the code can trust it.
 
 ### 4.7 When the hand is lost
@@ -312,13 +311,13 @@ the moment of the pinch.
 
 ### 4.9 Performance targets for tracking
 
-| Metric | Target | How it is measured |
-| --- | --- | --- |
-| Tracking rate | ≥ 30 fps on a mid-range laptop (4-core CPU from about 2021, integrated GPU) | worker reports `inferMs` per frame; dev overlay shows fps |
-| Hand-to-cursor latency | ≤ 100 ms (camera frame time to drawn cursor) | `mediaTime` vs the rAF that draws it |
-| Main-thread cost per camera frame | ≤ 1 ms (bitmap + postMessage + gesture step) | `performance.measure` in the dev build |
-| Render frame rate while tracking | no frame over 33 ms during a 10 s pan with tracking on | Playwright trace on the 5,000-file synthetic repo |
-| First start (download + init) | ≤ 3 s on a warm cache [estimate] | timed from click to "Tracking" state |
+| Metric                            | Target                                                                      | How it is measured                                        |
+| --------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Tracking rate                     | ≥ 30 fps on a mid-range laptop (4-core CPU from about 2021, integrated GPU) | worker reports `inferMs` per frame; dev overlay shows fps |
+| Hand-to-cursor latency            | ≤ 100 ms (camera frame time to drawn cursor)                                | `mediaTime` vs the rAF that draws it                      |
+| Main-thread cost per camera frame | ≤ 1 ms (bitmap + postMessage + gesture step)                                | `performance.measure` in the dev build                    |
+| Render frame rate while tracking  | no frame over 33 ms during a 10 s pan with tracking on                      | Playwright trace on the 5,000-file synthetic repo         |
+| First start (download + init)     | ≤ 3 s on a warm cache [estimate]                                            | timed from click to "Tracking" state                      |
 
 Whether the mid-range target is reachable on CPU-only WASM is **[unverified]**; the spike measures
 it before anything else is built.
@@ -330,7 +329,7 @@ it before anything else is built.
 - **Off by default.** No camera code runs and no tracking file is downloaded until the user presses
   **Turn on camera**. That choice is never saved: every visit starts with the camera off.
 - **Permission flow.** The click calls `getUserMedia({ video: { width: 640, height: 480, frameRate:
-  30, facingMode: "user" }, audio: false })`. Errors map to plain messages:
+30, facingMode: "user" }, audio: false })`. Errors map to plain messages:
   - `NotAllowedError`: "Camera blocked. Allow it in your browser's site settings, or keep using
     mouse and keyboard."
   - `NotFoundError`: "No camera found."
@@ -363,8 +362,7 @@ The "one JS file and one CSS file" rule exists because the snapshot export inlin
 stylesheet that `index.html` links (`ui/snapshot.ts:269-299`), and the inline data worker
 (`worker/client.ts:4-6`) keeps the worker inside that one script. Hand tracking needs a WASM runtime
 (a JS loader plus `.wasm` files) and a model file (`hand_landmarker.task`). Together these are many
-megabytes (**[unverified]**: about 8 MB of model and about 10 MB of WASM; the spike records the real
-sizes). Inlining them as base64 into the one JS file would make every page load parse tens of
+megabytes (measured: 7.8 MB of model, 14.8 MB of WASM and a 156 KB tracker worker; 22 MB in all). Inlining them as base64 into the one JS file would make every page load parse tens of
 megabytes even for users who never turn the camera on, and would still need a CSP change for WASM.
 
 ### 6.2 Resolution: a separate, lazily loaded "hand pack"
@@ -385,7 +383,7 @@ to
   is opened from `file://`, where camera access is not expected to work anyway [unverified], and its
   CSP allows no network (`snapshot.ts:21-22`). The snapshot CSP stays as it is.
 - The pack is produced at build time: `scripts/hands-pack.mjs` copies the WASM files from
-  `node_modules/@mediapipe/tasks-vision/wasm/` [unverified: path inside the package] into
+  `node_modules/@mediapipe/tasks-vision/wasm/` (checked in 1.4.0) into
   `public/hands/wasm/`, and checks the model file `public/hands/hand_landmarker.task` against a pinned
   SHA-256. Vite copies `public/` into `dist/` as is. Nothing is fetched from a CDN, at build time or at
   run time; the runtime is pointed at our own path (`FilesetResolver.forVisionTasks("<base>/hands/wasm")`,
@@ -425,15 +423,15 @@ font-src 'none'
 - `font-src 'none'`: new, and stricter than today. It turns "we don't use web fonts" into "the page
   cannot load web fonts".
 - `connect-src` is unchanged: the tracker fetches the pack from `'self'`.
-- Two CSP details are **[unverified]** and are checked by the spike in the production preview build:
-  whether a same-origin dedicated worker is governed by the page's meta CSP or only by its own
-  response headers (GitHub Pages sends none), and whether `media-src` applies to a `MediaStream` set
-  through `video.srcObject`. The spike also confirms that removing `'wasm-unsafe-eval'` really breaks
-  tracking, so we do not loosen the policy for nothing.
+- Two CSP details were checked in the production preview build (`e2e/camera.spec.ts`): a same-origin
+  dedicated worker is **not** governed by the page's meta CSP (so the tracker is started from a `blob:`
+  URL, which is; section 16), and a `MediaStream` set through `video.srcObject` needs no `media-src`
+  (no CSP violation is reported). Removing `'wasm-unsafe-eval'` breaks tracking, so the loosening is
+  needed.
 
 ### 6.4 Dependencies
 
-- Add `@mediapipe/tasks-vision` (runtime dependency, exact version pinned, Apache-2.0 [unverified]).
+- Add `@mediapipe/tasks-vision` (runtime dependency, exact version pinned, Apache-2.0; 1.4.0 at the time of writing).
 - Remove `three` and `@types/three` (`package.json` lines for `three` 0.187.0).
 - No other new dependencies. The One Euro filter, gestures, layout and routing are our own code.
 
@@ -445,20 +443,22 @@ font-src 'none'
 
 ```ts
 type Card = {
-  id: string;            // folder path; "" for the root (kept as "" in data, shown as the repo name)
-  label: string;         // name, or the compacted chain "src/main/java" (7.3)
-  path: string;          // full path of the LAST folder in the chain
-  depth: number;         // depth of the first folder in the chain
-  col: number; row: number;   // grid cell of the card (integers)
+  id: string; // folder path; "" for the root (kept as "" in data, shown as the repo name)
+  label: string; // name, or the compacted chain "src/main/java" (7.3)
+  path: string; // full path of the LAST folder in the chain
+  depth: number; // depth of the first folder in the chain
+  col: number;
+  row: number; // grid cell of the card (integers)
   parent: string | null;
-  collapsed: boolean;    // node_modules and friends: totals only, contents sealed
-  stats: CardStats;      // section 10.1
+  collapsed: boolean; // node_modules and friends: totals only, contents sealed
+  stats: CardStats; // section 10.1
 };
 type GridLayout = {
   layoutVersion: number;
-  cards: Card[];         // sorted by id (comparePaths) for stable JSON
-  edges: Edge[];         // section 8
-  cols: number; rows: number;
+  cards: Card[]; // sorted by id (comparePaths) for stable JSON
+  edges: Edge[]; // section 8
+  cols: number;
+  rows: number;
 };
 ```
 
@@ -506,7 +506,7 @@ Properties that tests check (invariants, like `tests/helpers/invariants.ts` toda
     subfolder into one card labelled with the joined path (`src/main/java/com/acme`), like compact
     folders in code editors. Java-style trees lose most of their depth this way. The card's `id` is
     the last folder's path; the merged folders are listed in the card's details.
-  - The indent is one cell per *visible* level, so a 30-level chain that compacts to one card costs
+  - The indent is one cell per _visible_ level, so a 30-level chain that compacts to one card costs
     one column.
 - **Collapsed folders** (`node_modules`, `dist`, `.git`…, list at `core/labyrinths.ts:3`) are one card
   each, marked "collapsed", with recursive totals and no children, exactly as sealed today
@@ -565,17 +565,17 @@ colour, so a family is easy to follow.
    `Dockerfile`, `Makefile`, lock files.
 3. **By extension:**
 
-| Category | Extensions | Tag shown |
-| --- | --- | --- |
-| TypeScript | ts, tsx, mts, cts | `TS`, `TSX`… (the real extension, upper-cased) |
-| JavaScript | js, jsx, mjs, cjs | `JS` |
-| Styles | css, scss, sass, less, styl | `CSS` |
-| Markup | html, htm, vue, svelte, xml | `HTML` |
-| JSON & data | json, jsonc, csv, tsv, sql, graphql | `JSON` |
-| Docs | md, markdown, mdx, txt, rst, adoc | `MD` |
-| Images & media | png, jpg, jpeg, gif, webp, svg, ico, avif, mp3, mp4, wav, woff/woff2/ttf (as assets) | `PNG` |
-| Other code | py, go, rs, java, kt, c, h, cpp, cs, rb, php, swift, sh, ps1 … | `PY` |
-| Other | anything else, including no extension | `FILE` or the extension |
+| Category       | Extensions                                                                           | Tag shown                                      |
+| -------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| TypeScript     | ts, tsx, mts, cts                                                                    | `TS`, `TSX`… (the real extension, upper-cased) |
+| JavaScript     | js, jsx, mjs, cjs                                                                    | `JS`                                           |
+| Styles         | css, scss, sass, less, styl                                                          | `CSS`                                          |
+| Markup         | html, htm, vue, svelte, xml                                                          | `HTML`                                         |
+| JSON & data    | json, jsonc, csv, tsv, sql, graphql                                                  | `JSON`                                         |
+| Docs           | md, markdown, mdx, txt, rst, adoc                                                    | `MD`                                           |
+| Images & media | png, jpg, jpeg, gif, webp, svg, ico, avif, mp3, mp4, wav, woff/woff2/ttf (as assets) | `PNG`                                          |
+| Other code     | py, go, rs, java, kt, c, h, cpp, cs, rb, php, swift, sh, ps1 …                       | `PY`                                           |
+| Other          | anything else, including no extension                                                | `FILE` or the extension                        |
 
 The **tag is always the file's own extension**, upper-cased (max 5 characters, then truncated with
 "…"), so "TS" and "TSX" stay distinguishable inside one colour.
@@ -586,19 +586,19 @@ Neutral new theme (replacing the warm dungeon palette at `palette.ts:22-55` and 
 `#0f1115`, card `#1a1e26`, card border `#6b7486`, edges `#828ba0`, text `#eef0f4`, muted text
 `#aab2c0`, swatch ink (text on a coloured pill) `#0f1115`.
 
-| Category | Default | High contrast |
-| --- | --- | --- |
-| TypeScript | `#5aa9ff` | `#66b3ff` |
-| JavaScript | `#f5d547` | `#ffe600` |
-| Styles | `#c39bff` | `#d6b3ff` |
-| Markup | `#ff9354` | `#ff9f5a` |
-| JSON & data | `#d9b38c` | `#e6c49f` |
-| Docs | `#a9b8cc` | `#cfd8e3` |
-| Images & media | `#ff7ab6` | `#ff8cc6` |
-| Config | `#3dd6c6` | `#40f0dc` |
-| Tests | `#7ddc5a` | `#8cf060` |
-| Other code | `#ff7070` | `#ff8080` |
-| Other | `#8f99aa` | `#b3b3b3` |
+| Category       | Default   | High contrast |
+| -------------- | --------- | ------------- |
+| TypeScript     | `#5aa9ff` | `#66b3ff`     |
+| JavaScript     | `#f5d547` | `#ffe600`     |
+| Styles         | `#c39bff` | `#d6b3ff`     |
+| Markup         | `#ff9354` | `#ff9f5a`     |
+| JSON & data    | `#d9b38c` | `#e6c49f`     |
+| Docs           | `#a9b8cc` | `#cfd8e3`     |
+| Images & media | `#ff7ab6` | `#ff8cc6`     |
+| Config         | `#3dd6c6` | `#40f0dc`     |
+| Tests          | `#7ddc5a` | `#8cf060`     |
+| Other code     | `#ff7070` | `#ff8080`     |
+| Other          | `#8f99aa` | `#b3b3b3`     |
 
 Contrast, computed with the WCAG 2.x formula (the same one `tests/render/palette.test.ts:7-18` uses)
 while writing this spec:
@@ -628,10 +628,11 @@ files of that type in the repo. Each row is also a **filter toggle** (section 10
 
 ```ts
 type CardStats = {
-  directFiles: number;                         // the folder's own files (all merged chain folders)
-  subfolders: number;                          // child cards
-  totalFiles: number; totalBytes: number;      // recursive, like FolderNode.fileCount/bytes (folders.ts:13-14)
-  byCategory: [FileCategory, number][];        // direct files per category, largest first, ties by category order
+  directFiles: number; // the folder's own files (all merged chain folders)
+  subfolders: number; // child cards
+  totalFiles: number;
+  totalBytes: number; // recursive, like FolderNode.fileCount/bytes (folders.ts:13-14)
+  byCategory: [FileCategory, number][]; // direct files per category, largest first, ties by category order
 };
 ```
 
@@ -655,28 +656,28 @@ Computed in the data worker (`model/folderStats.ts`) and sent with the layout.
 
 **Level of detail** by on-screen card height `h`:
 
-| `h` | Drawn |
-| --- | --- |
-| ≥ 110 px | everything above |
-| 48–110 px | name and breakdown bar |
-| 16–48 px | filled rectangle in the dominant category's colour, with an outline |
-| < 16 px | one dot per card; edges hidden |
+| `h`       | Drawn                                                               |
+| --------- | ------------------------------------------------------------------- |
+| ≥ 110 px  | everything above                                                    |
+| 48–110 px | name and breakdown bar                                              |
+| 16–48 px  | filled rectangle in the dominant category's colour, with an outline |
+| < 16 px   | one dot per card; edges hidden                                      |
 
 ### 10.2 Interactions
 
-| Action | Mouse | Keyboard | Touch | Hand |
-| --- | --- | --- | --- | --- |
-| Pan | drag | Shift+arrows | one-finger drag | pinch drag |
-| Zoom | wheel, around cursor | `+` / `-`; `0` fits all | two-finger pinch | two-hand pinch |
-| Move selection | hover | arrows: nearest card in that direction | n/a | point |
-| Select folder | click | arrows | tap | pinch tap |
-| Focus folder (zoom to its block) | double-click, or `F` | `F` | double-tap | pinch tap on a card smaller than 48 px, or a second tap on the selected card's "Focus" button |
-| Expand (file sheet) | click the selected card again, or Enter | Enter | tap again | pinch tap on the selected card |
-| Open file details | click a file chip | arrows in the sheet + Enter | tap | pinch tap |
-| Back | Escape, back button | Escape / Backspace | back button | open palm |
-| Search | `/` or the search button | `/` | search button | pinch tap on the search button |
-| Filter by type | legend rows | Tab to legend | tap | pinch tap |
-| Help | `?` | `?` | help button | pinch tap |
+| Action                           | Mouse                                   | Keyboard                               | Touch            | Hand                                                                                          |
+| -------------------------------- | --------------------------------------- | -------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------- |
+| Pan                              | drag                                    | Shift+arrows                           | one-finger drag  | pinch drag                                                                                    |
+| Zoom                             | wheel, around cursor                    | `+` / `-`; `0` fits all                | two-finger pinch | two-hand pinch                                                                                |
+| Move selection                   | hover                                   | arrows: nearest card in that direction | n/a              | point                                                                                         |
+| Select folder                    | click                                   | arrows                                 | tap              | pinch tap                                                                                     |
+| Focus folder (zoom to its block) | double-click, or `F`                    | `F`                                    | double-tap       | pinch tap on a card smaller than 48 px, or a second tap on the selected card's "Focus" button |
+| Expand (file sheet)              | click the selected card again, or Enter | Enter                                  | tap again        | pinch tap on the selected card                                                                |
+| Open file details                | click a file chip                       | arrows in the sheet + Enter            | tap              | pinch tap                                                                                     |
+| Back                             | Escape, back button                     | Escape / Backspace                     | back button      | open palm                                                                                     |
+| Search                           | `/` or the search button                | `/`                                    | search button    | pinch tap on the search button                                                                |
+| Filter by type                   | legend rows                             | Tab to legend                          | tap              | pinch tap                                                                                     |
+| Help                             | `?`                                     | `?`                                    | help button      | pinch tap                                                                                     |
 
 **Back** unwinds one step of a small stack: file details → file sheet → focus → selection. It never
 leaves the explorer.
@@ -721,19 +722,25 @@ All input sources produce the same commands, handled by one pure reducer:
 
 ```ts
 type Command =
-  | { type: "hover"; x: number; y: number }                 // screen px
-  | { type: "activate"; x: number; y: number }              // click / tap / pinch tap
-  | { type: "activateSelected" }                            // Enter
+  | { type: "hover"; x: number; y: number } // screen px
+  | { type: "activate"; x: number; y: number } // click / tap / pinch tap
+  | { type: "activateSelected" } // Enter
   | { type: "panBy"; dx: number; dy: number }
   | { type: "zoomAt"; x: number; y: number; factor: number }
   | { type: "fitAll" }
   | { type: "focusSelected" }
   | { type: "moveSelection"; dir: "up" | "down" | "left" | "right" }
   | { type: "back" }
-  | { type: "openSearch" } | { type: "toggleLegend" } | { type: "toggleType"; category: FileCategory }
+  | { type: "openSearch" }
+  | { type: "toggleLegend" }
+  | { type: "toggleType"; category: FileCategory }
   | { type: "openHelp" };
 
-function reduce(state: ViewState, cmd: Command, ctx: ViewCtx): { state: ViewState; effects: Effect[] };
+function reduce(
+  state: ViewState,
+  cmd: Command,
+  ctx: ViewCtx,
+): { state: ViewState; effects: Effect[] };
 ```
 
 - Mouse and keyboard adapters replace `app.ts:716-916`. Keyboard repeat for Shift+arrows panning
@@ -754,15 +761,15 @@ function reduce(state: ViewState, cmd: Command, ctx: ViewCtx): { state: ViewStat
 The synthetic tree helper (`tests/helpers/synthTree.ts`) makes about one folder per 12 files, so
 5,000 files is roughly 420 folders, about 380 cards after chain compaction.
 
-| Step | Target | Where it runs | Test |
-| --- | --- | --- | --- |
-| Normalize + folder tree + stats | ≤ 30 ms | data worker | unit perf test |
-| Grid layout + edges | ≤ 20 ms for 5k files; ≤ 1.5 s for 100k files (today's bar, `perf.test.ts:15`) | data worker | unit perf test |
-| Layout message to main thread | ≤ 200 KB structured clone | worker → main | unit test on the payload size |
-| First frame after the tree arrives | ≤ 300 ms after layout returns | main | e2e timing |
-| Pan / zoom with mouse | 60 fps; frame work ≤ 8 ms at 1280×720, all LOD levels | main, Canvas 2D | e2e frame timing (generous CI threshold, logged) |
-| Pan / zoom with tracking on | no frame over 33 ms (section 4.9) | main + tracker | e2e with injected landmarks |
-| Memory | ≤ 150 MB extra while tracking [estimate] | both workers | measured in the spike, not enforced |
+| Step                               | Target                                                                        | Where it runs   | Test                                             |
+| ---------------------------------- | ----------------------------------------------------------------------------- | --------------- | ------------------------------------------------ |
+| Normalize + folder tree + stats    | ≤ 30 ms                                                                       | data worker     | unit perf test                                   |
+| Grid layout + edges                | ≤ 20 ms for 5k files; ≤ 1.5 s for 100k files (today's bar, `perf.test.ts:15`) | data worker     | unit perf test                                   |
+| Layout message to main thread      | ≤ 200 KB structured clone                                                     | worker → main   | unit test on the payload size                    |
+| First frame after the tree arrives | ≤ 300 ms after layout returns                                                 | main            | e2e timing                                       |
+| Pan / zoom with mouse              | 60 fps; frame work ≤ 8 ms at 1280×720, all LOD levels                         | main, Canvas 2D | e2e frame timing (generous CI threshold, logged) |
+| Pan / zoom with tracking on        | no frame over 33 ms (section 4.9)                                             | main + tracker  | e2e with injected landmarks                      |
+| Memory                             | ≤ 150 MB extra while tracking [estimate]                                      | both workers    | measured in the spike, not enforced              |
 
 Rendering: Canvas 2D through `Camera`. Visible cards are found from the grid in O(visible) (cell
 range from the camera rectangle), never by scanning all cards. Text measurement is cached per card
@@ -818,7 +825,7 @@ cached as bitmaps per card (the `chunkCache.ts` idea, per card instead of per ti
 
 1. **Model license and provenance.** OK to commit `hand_landmarker.task` (downloaded once by you from
    Google's official source, with its SHA-256 pinned in the repo)? I have not checked its license
-   terms [unverified]; it should be confirmed before the file is committed.
+   terms; settled: Apache-2.0 per Google's model card, see `public/hands/MODEL.md`.
 2. **CSP loosening.** Accept `'wasm-unsafe-eval'` in `script-src` (section 6.3)? Without it, in-browser
    WASM hand tracking is not possible under the CSP.
 3. **Rule change.** Accept "one JS + one CSS for the app shell, plus an optional lazily loaded hand
@@ -831,3 +838,35 @@ cached as bitmaps per card (the `chunkCache.ts` idea, per card instead of per ti
    stays as it is and the 3D code is removed on the new branch.
 6. **Content scan.** Keep the TODO and line-count scan for the file details panel (it is not in the
    brief, but it is cheap and already built), or drop it to simplify?
+
+---
+
+## 16. What implementation settled (2026-12-15)
+
+The plan was carried out on `build/explorer`. Where the result differs from the text above, this
+section wins.
+
+- **The tracker worker starts from a `blob:` URL.** A worker loaded from its own URL is governed by its
+  own response headers, not by the page's `<meta>` CSP, and static hosts send none: the first spike
+  tracked happily with `'wasm-unsafe-eval'` removed from the page policy, meaning the worker had no
+  policy at all. Production now fetches the built worker and starts it from a blob, which inherits the
+  page's CSP; `e2e/camera.spec.ts` proves tracking fails without `'wasm-unsafe-eval'`, so the policy is
+  both needed and in force. The dev server still starts it as a module worker (no CSP in dev).
+- **Two runtimes in `public/hands/wasm/`.** The dev server serves workers as ES modules, which need
+  MediaPipe's module loader; builds use the classic one. A Vite plugin drops the module variant from
+  `dist/`, and `npm run check:dist` fails if it ever ships.
+- **One Euro values** are `minCutoff 0.5 Hz, beta 0.01, dCutoff 1 Hz` (picked by
+  `tests/hands/oneEuro.test.ts`: ±3 px of still-hand jitter becomes about 1.5 px, a 1,000 px/s sweep
+  lags about 11 px). Pose thresholds stayed at the starting values; they pass synthetic hands at three
+  distances, both sides and ±30° of tilt, with seeded noise.
+- **Hand taps off the map press the control under the cursor** (any button, list item or search
+  result), so the toolbar, legend, file list and search need no gesture of their own.
+- **The background content scan was dropped.** Line and TODO counts are computed when a file is opened
+  and kept for snapshot export; open question 6 is settled that way.
+- **Snapshot file names** use the export date instead of the seed (`lce-<root>-<YYYY-MM-DD>.html`).
+- **Measured** (this machine, dev server, headless Chromium): 5,000 files lay out in about 11 ms
+  (377 cards) and the explorer is up 269 ms after the folder is handed over; pan and zoom through every
+  level of detail run at a p95 of 16.8 ms per frame. 100,000 files lay out in about 0.3 s.
+- **Still open: a real webcam.** Everything above ran against Chromium's fake camera or synthetic
+  landmarks. Plan task 7 (the owner checks a real hand, reports fps and which hand MediaPipe calls
+  "Left") has not been done, and the gesture thresholds have not been tuned on recorded real hands.

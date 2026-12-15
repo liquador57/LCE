@@ -11,6 +11,7 @@
     "dev": "vite",
     "prebuild": "npm run hands:pack",
     "build": "vite build",
+    "check:dist": "node scripts/check-dist.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -18,8 +19,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
-    "e2e": "playwright test",
-    "record-gif": "node scripts/record-gif.mjs"
+    "e2e": "playwright test"
   },
   "type": "module",
   "private": true,
@@ -32,8 +32,6 @@
     "@playwright/test": "^1.65.0",
     "@types/node": "^26.6.6",
     "eslint": "^10.14.0",
-    "gifenc": "1.0.3",
-    "pngjs": "7.0.0",
     "prettier": "^3.10.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.2",

@@ -131,9 +131,37 @@ export function mountHands(api: ExplorerApi): HandsLink {
     lastHint = "";
   }
 
+  // Tracking rate and inference time, for checking a real webcam (localStorage["lce.handsDebug"] = "1").
+  const debug = document.createElement("div");
+  debug.className = "hands-debug";
+  let showDebug = false;
+  try {
+    showDebug = localStorage.getItem("lce.handsDebug") === "1";
+  } catch {
+    // no storage: no debug readout
+  }
+  debug.hidden = true;
+  api.layer.append(debug);
+  const times: number[] = [];
+  const infer: number[] = [];
+  const measure = (f: HandFrame, inferMs: number): void => {
+    if (!showDebug) return;
+    times.push(f.t);
+    infer.push(inferMs);
+    if (times.length > 30) times.shift();
+    if (infer.length > 30) infer.shift();
+    const span = (times[times.length - 1] ?? 0) - (times[0] ?? 0);
+    const fps = span > 0 ? ((times.length - 1) * 1000) / span : 0;
+    const sorted = [...infer].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+    debug.hidden = false;
+    debug.textContent = `${fps.toFixed(0)} fps · ${median.toFixed(1)} ms · ${f.hands.map((h) => h.handedness).join(" + ") || "no hand"}`;
+  };
+
   const controls = mountHandControls(api.toolbar, api.layer, {
     say: api.say,
-    onFrame: (f) => {
+    onFrame: (f, inferMs) => {
+      measure(f, inferMs);
       if (!tracking) {
         tracking = true;
         hint.hidden = false;
@@ -202,6 +230,7 @@ export function mountHands(api: ExplorerApi): HandsLink {
       controls.dispose();
       cursor.remove();
       hint.remove();
+      debug.remove();
       record.remove();
       hoveredControl?.classList.remove("hand-hover");
       if (import.meta.env.DEV) delete window.__lceInjectHands;

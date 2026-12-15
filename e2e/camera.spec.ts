@@ -141,3 +141,49 @@ test("reports which delegate the tracker uses", async ({ page }) => {
   test.info().annotations.push({ type: "delegate", description: delegate ?? "" });
   console.log(`hand tracker delegate in headless Chromium: ${delegate}`);
 });
+
+test("tracking stores nothing: storage and the address bar are unchanged after a few seconds", async ({
+  page,
+}) => {
+  await open(page);
+  const snap = () =>
+    page.evaluate(() => ({
+      local: Object.keys(localStorage)
+        .sort()
+        .map((k) => `${k}=${localStorage.getItem(k)}`),
+      session: Object.keys(sessionStorage).length,
+      hash: location.hash,
+    }));
+  const before = await snap();
+  await page.getByRole("button", { name: "Turn on camera" }).click();
+  await expect(controls(page)).toHaveAttribute("data-status", "tracking", { timeout: 45_000 });
+  await page.waitForTimeout(3000);
+  const after = await snap();
+  expect(after).toEqual(before);
+  const dbs = await page.evaluate(async () => (await indexedDB.databases()).length);
+  expect(dbs).toBe(0);
+});
+
+test("a refused camera says so plainly and leaves mouse and keyboard working", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+  });
+  await open(page);
+  await page.getByRole("button", { name: "Turn on camera" }).click();
+  await expect(controls(page)).toHaveAttribute("data-status", "error");
+  await expect(page.locator(".status-line")).toHaveText(/^Camera blocked\./);
+  await expect(page.getByRole("button", { name: "Turn on camera" })).toBeEnabled();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator(".details .details-title")).toHaveText("sample-repo");
+});
+
+test("reloading the page starts with the camera off", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Turn on camera" }).click();
+  await expect(controls(page)).toHaveAttribute("data-status", "tracking", { timeout: 45_000 });
+  await page.reload();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(controls(page)).toHaveAttribute("data-status", "off");
+  expect(await page.evaluate(() => (window.__streams ?? []).length)).toBe(0);
+});
