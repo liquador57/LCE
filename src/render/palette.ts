@@ -1,3 +1,5 @@
+import type { FileCategory } from "../model/fileType";
+
 // Colors. A Theme is a bag of CSS color strings the renderer and glyphs read from, so switching
 // theme never means touching drawing code. Text colors are chosen to keep a contrast ratio of
 // at least 4.5:1 on both the floor and the void in each theme.
@@ -93,23 +95,23 @@ export type UiColors = {
 
 export const UI_COLORS: { default: UiColors; highContrast: UiColors } = {
   default: {
-    bg: "#14110f",
-    fg: "#f0e6d6",
-    muted: "#c9bba6",
-    accent: "#e0b25a",
-    gold: "#f2c866",
-    border: "#8c7f6c",
-    panelBg: "#181410",
-    btnBg: "#2a231d",
-    btnFg: "#f0e6d6",
-    primaryFg: "#14110f",
-    inputBg: "#1f1a16",
-    hover: "#3a3025",
-    highlight: "#4a3a1a",
+    bg: "#0f1115",
+    fg: "#eef0f4",
+    muted: "#aab2c0",
+    accent: "#7fb6ff",
+    gold: "#9cc8ff",
+    border: "#6b7486",
+    panelBg: "#14171d",
+    btnBg: "#1f242d",
+    btnFg: "#eef0f4",
+    primaryFg: "#0f1115",
+    inputBg: "#181c23",
+    hover: "#2a3140",
+    highlight: "#2b3a55",
     errorBg: "#3a1f1c",
     errorFg: "#ffd2cc",
     errorBorder: "#d9695f",
-    focus: "#f2c866",
+    focus: "#ffd166",
   },
   highContrast: {
     bg: "#000000",
@@ -129,6 +131,75 @@ export const UI_COLORS: { default: UiColors; highContrast: UiColors } = {
     errorFg: "#ffb3b3",
     errorBorder: "#ff6b6b",
     focus: "#00e5ff",
+  },
+};
+
+// ---- the explorer's cards and file types (spec-explorer.md section 9.2) ----------------------------
+// tests/render/palette.test.ts checks every pair that has to be readable or visible.
+
+export type CardTheme = {
+  /** Behind the cards. */
+  page: string;
+  card: string;
+  /** Card outlines (they carry the card's edge: the card fill is close to the page). */
+  cardBorder: string;
+  /** Lines between folders. */
+  edge: string;
+  text: string;
+  muted: string;
+  /** Selection, hover and the highlighted family of edges. */
+  accent: string;
+  /** Text on a coloured category pill. */
+  ink: string;
+  categories: Record<FileCategory, string>;
+};
+
+export const CARD_THEMES: { default: CardTheme; highContrast: CardTheme } = {
+  default: {
+    page: "#0f1115",
+    card: "#1a1e26",
+    cardBorder: "#6b7486",
+    edge: "#828ba0",
+    text: "#eef0f4",
+    muted: "#aab2c0",
+    accent: "#ffd166",
+    ink: "#0f1115",
+    categories: {
+      ts: "#5aa9ff",
+      js: "#f5d547",
+      style: "#c39bff",
+      markup: "#ff9354",
+      data: "#d9b38c",
+      docs: "#a9b8cc",
+      media: "#ff7ab6",
+      config: "#3dd6c6",
+      test: "#7ddc5a",
+      code: "#ff7070",
+      other: "#8f99aa",
+    },
+  },
+  highContrast: {
+    page: "#000000",
+    card: "#000000",
+    cardBorder: "#ffffff",
+    edge: "#ffffff",
+    text: "#ffffff",
+    muted: "#e6e6e6",
+    accent: "#00e5ff",
+    ink: "#000000",
+    categories: {
+      ts: "#66b3ff",
+      js: "#ffe600",
+      style: "#d6b3ff",
+      markup: "#ff9f5a",
+      data: "#e6c49f",
+      docs: "#cfd8e3",
+      media: "#ff8cc6",
+      config: "#40f0dc",
+      test: "#8cf060",
+      code: "#ff8080",
+      other: "#b3b3b3",
+    },
   },
 };
 

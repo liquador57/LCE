@@ -116,5 +116,5 @@ describe("makeSyntheticTree", () => {
     expect(t.nodes.length).toBeGreaterThan(100_000);
     // Target 1 s; allow 4x headroom.
     expect(bestOfMs(() => void makeSyntheticTree(100_000, "perf"), 3)).toBeLessThan(4000);
-  });
+  }, 30_000); // four 100k builds: more than Vitest's 5 s default when the suite runs in parallel
 });

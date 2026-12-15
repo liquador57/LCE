@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { THEMES, UI_COLORS, uiCssVars } from "../../src/render/palette";
+import { CATEGORY_ORDER } from "../../src/model/fileType";
+import { CARD_THEMES, THEMES, UI_COLORS, uiCssVars } from "../../src/render/palette";
 
 // WCAG 2.x relative luminance and contrast ratio, written out so the test does not trust the code it checks.
 function channel(v: number): number {
@@ -58,6 +59,35 @@ describe.each(NAMES)("contrast in the %s theme", (_name, theme, ui) => {
     expect(contrast(ui.focus, ui.panelBg)).toBeGreaterThanOrEqual(3);
     expect(contrast(ui.focus, ui.bg)).toBeGreaterThanOrEqual(3);
     expect(contrast(ui.focus, ui.btnBg)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe.each([
+  ["default", CARD_THEMES.default],
+  ["highContrast", CARD_THEMES.highContrast],
+] as const)("cards and file types in the %s theme", (_name, t) => {
+  test("every category colour stands out on the card (3:1, WCAG 1.4.11)", () => {
+    for (const c of CATEGORY_ORDER)
+      expect(contrast(t.categories[c], t.card), c).toBeGreaterThanOrEqual(3);
+  });
+  test("tag text on every category pill is readable (4.5:1)", () => {
+    for (const c of CATEGORY_ORDER)
+      expect(contrast(t.ink, t.categories[c]), c).toBeGreaterThanOrEqual(4.5);
+  });
+  test("card text is readable on the card and the page", () => {
+    for (const bg of [t.card, t.page]) {
+      expect(contrast(t.text, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t.muted, bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  test("card outlines, edges and the accent are visible on the page (3:1)", () => {
+    expect(contrast(t.cardBorder, t.page)).toBeGreaterThanOrEqual(3);
+    expect(contrast(t.edge, t.page)).toBeGreaterThanOrEqual(3);
+    expect(contrast(t.accent, t.page)).toBeGreaterThanOrEqual(3);
+    expect(contrast(t.accent, t.card)).toBeGreaterThanOrEqual(3);
+  });
+  test("eleven different category colours", () => {
+    expect(new Set(CATEGORY_ORDER.map((c) => t.categories[c])).size).toBe(11);
   });
 });
 

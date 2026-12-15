@@ -2,23 +2,23 @@
    ui/theme.ts overwrites them there when the high-contrast theme is on. Nothing else in this file
    uses a literal colour. */
 :root {
-  --lce-bg: #14110f;
-  --lce-fg: #f0e6d6;
-  --lce-muted: #c9bba6;
-  --lce-accent: #e0b25a;
-  --lce-gold: #f2c866;
-  --lce-border: #8c7f6c;
-  --lce-panel-bg: #181410;
-  --lce-btn-bg: #2a231d;
-  --lce-btn-fg: #f0e6d6;
-  --lce-primary-fg: #14110f;
-  --lce-input-bg: #1f1a16;
-  --lce-hover: #3a3025;
-  --lce-highlight: #4a3a1a;
+  --lce-bg: #0f1115;
+  --lce-fg: #eef0f4;
+  --lce-muted: #aab2c0;
+  --lce-accent: #7fb6ff;
+  --lce-gold: #9cc8ff;
+  --lce-border: #6b7486;
+  --lce-panel-bg: #14171d;
+  --lce-btn-bg: #1f242d;
+  --lce-btn-fg: #eef0f4;
+  --lce-primary-fg: #0f1115;
+  --lce-input-bg: #181c23;
+  --lce-hover: #2a3140;
+  --lce-highlight: #2b3a55;
   --lce-error-bg: #3a1f1c;
   --lce-error-fg: #ffd2cc;
   --lce-error-border: #d9695f;
-  --lce-focus: #f2c866;
+  --lce-focus: #ffd166;
 }
 
 /* Type and the one decorative device. Fonts are local only: the CSP and the single-stylesheet

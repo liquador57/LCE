@@ -1,0 +1,314 @@
+{
+  "layoutVersion": 1,
+  "cards": [
+    {
+      "id": "",
+      "label": "sample-repo",
+      "path": "",
+      "folders": [""],
+      "depth": 0,
+      "col": 0,
+      "row": 0,
+      "parent": null,
+      "collapsed": false,
+      "stats": {
+        "directFiles": 4,
+        "subfolders": 6,
+        "totalFiles": 25,
+        "totalBytes": 921,
+        "byCategory": [
+          ["config", 3],
+          ["docs", 1]
+        ]
+      }
+    },
+    {
+      "id": "assets",
+      "label": "assets",
+      "path": "assets",
+      "folders": ["assets"],
+      "depth": 1,
+      "col": 1,
+      "row": 1,
+      "parent": "",
+      "collapsed": false,
+      "stats": {
+        "directFiles": 3,
+        "subfolders": 0,
+        "totalFiles": 3,
+        "totalBytes": 51,
+        "byCategory": [
+          ["style", 1],
+          ["data", 1],
+          ["media", 1]
+        ]
+      }
+    },
+    {
+      "id": "docs",
+      "label": "docs",
+      "path": "docs",
+      "folders": ["docs"],
+      "depth": 1,
+      "col": 2,
+      "row": 1,
+      "parent": "",
+      "collapsed": false,
+      "stats": {
+        "directFiles": 4,
+        "subfolders": 0,
+        "totalFiles": 4,
+        "totalBytes": 35,
+        "byCategory": [["docs", 4]]
+      }
+    },
+    {
+      "id": "empty-dir",
+      "label": "empty-dir",
+      "path": "empty-dir",
+      "folders": ["empty-dir"],
+      "depth": 1,
+      "col": 3,
+      "row": 1,
+      "parent": "",
+      "collapsed": false,
+      "stats": {
+        "directFiles": 1,
+        "subfolders": 0,
+        "totalFiles": 1,
+        "totalBytes": 0,
+        "byCategory": [["config", 1]]
+      }
+    },
+    {
+      "id": "node_modules",
+      "label": "node_modules",
+      "path": "node_modules",
+      "folders": ["node_modules"],
+      "depth": 1,
+      "col": 4,
+      "row": 1,
+      "parent": "",
+      "collapsed": true,
+      "stats": {
+        "directFiles": 0,
+        "subfolders": 0,
+        "totalFiles": 1,
+        "totalBytes": 40,
+        "byCategory": []
+      }
+    },
+    {
+      "id": "src",
+      "label": "src",
+      "path": "src",
+      "folders": ["src"],
+      "depth": 1,
+      "col": 1,
+      "row": 2,
+      "parent": "",
+      "collapsed": false,
+      "stats": {
+        "directFiles": 2,
+        "subfolders": 3,
+        "totalFiles": 10,
+        "totalBytes": 665,
+        "byCategory": [["ts", 2]]
+      }
+    },
+    {
+      "id": "src/app",
+      "label": "app",
+      "path": "src/app",
+      "folders": ["src/app"],
+      "depth": 2,
+      "col": 2,
+      "row": 3,
+      "parent": "src",
+      "collapsed": false,
+      "stats": {
+        "directFiles": 1,
+        "subfolders": 1,
+        "totalFiles": 3,
+        "totalBytes": 201,
+        "byCategory": [["ts", 1]]
+      }
+    },
+    {
+      "id": "src/app/ui",
+      "label": "ui",
+      "path": "src/app/ui",
+      "folders": ["src/app/ui"],
+      "depth": 3,
+      "col": 3,
+      "row": 4,
+      "parent": "src/app",
+      "collapsed": false,
+      "stats": {
+        "directFiles": 2,
+        "subfolders": 0,
+        "totalFiles": 2,
+        "totalBytes": 101,
+        "byCategory": [["ts", 2]]
+      }
+    },
+    {
+      "id": "src/core",
+      "label": "core",
+      "path": "src/core",
+      "folders": ["src/core"],
+      "depth": 2,
+      "col": 4,
+      "row": 3,
+      "parent": "src",
+      "collapsed": false,
+      "stats": {
+        "directFiles": 3,
+        "subfolders": 0,
+        "totalFiles": 3,
+        "totalBytes": 97,
+        "byCategory": [["ts", 3]]
+      }
+    },
+    {
+      "id": "src/util",
+      "label": "util",
+      "path": "src/util",
+      "folders": ["src/util"],
+      "depth": 2,
+      "col": 5,
+      "row": 3,
+      "parent": "src",
+      "collapsed": false,
+      "stats": {
+        "directFiles": 2,
+        "subfolders": 0,
+        "totalFiles": 2,
+        "totalBytes": 297,
+        "byCategory": [["ts", 2]]
+      }
+    },
+    {
+      "id": "tests",
+      "label": "tests",
+      "path": "tests",
+      "folders": ["tests"],
+      "depth": 1,
+      "col": 6,
+      "row": 2,
+      "parent": "",
+      "collapsed": false,
+      "stats": {
+        "directFiles": 2,
+        "subfolders": 0,
+        "totalFiles": 2,
+        "totalBytes": 22,
+        "byCategory": [["test", 2]]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "parent": "",
+      "child": "assets",
+      "points": [
+        [120, 136],
+        [120, 156],
+        [408, 156],
+        [408, 176]
+      ]
+    },
+    {
+      "parent": "",
+      "child": "docs",
+      "points": [
+        [120, 136],
+        [120, 156],
+        [696, 156],
+        [696, 176]
+      ]
+    },
+    {
+      "parent": "",
+      "child": "empty-dir",
+      "points": [
+        [120, 136],
+        [120, 156],
+        [984, 156],
+        [984, 176]
+      ]
+    },
+    {
+      "parent": "",
+      "child": "node_modules",
+      "points": [
+        [120, 136],
+        [120, 156],
+        [1272, 156],
+        [1272, 176]
+      ]
+    },
+    {
+      "parent": "",
+      "child": "src",
+      "points": [
+        [120, 136],
+        [120, 332],
+        [408, 332],
+        [408, 352]
+      ]
+    },
+    {
+      "parent": "src",
+      "child": "src/app",
+      "points": [
+        [408, 488],
+        [408, 508],
+        [696, 508],
+        [696, 528]
+      ]
+    },
+    {
+      "parent": "src/app",
+      "child": "src/app/ui",
+      "points": [
+        [696, 664],
+        [696, 684],
+        [984, 684],
+        [984, 704]
+      ]
+    },
+    {
+      "parent": "src",
+      "child": "src/core",
+      "points": [
+        [408, 488],
+        [408, 508],
+        [1272, 508],
+        [1272, 528]
+      ]
+    },
+    {
+      "parent": "src",
+      "child": "src/util",
+      "points": [
+        [408, 488],
+        [408, 508],
+        [1560, 508],
+        [1560, 528]
+      ]
+    },
+    {
+      "parent": "",
+      "child": "tests",
+      "points": [
+        [120, 136],
+        [120, 332],
+        [1848, 332],
+        [1848, 352]
+      ]
+    }
+  ],
+  "cols": 7,
+  "rows": 5
+}
