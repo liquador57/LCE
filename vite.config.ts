@@ -1,7 +1,5 @@
 import { defineConfig, type Plugin } from "vite";
-
-const CSP =
-  "default-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:";
+import { APP_CSP as CSP } from "./src/csp";
 
 // Adds the Content-Security-Policy meta tag to production builds only.
 // The dev server needs inline scripts for hot reload, which this CSP would block.
