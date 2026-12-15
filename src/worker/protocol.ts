@@ -8,6 +8,9 @@ import type { FileChamber, RoomInterior } from "../generator/interior";
 import type { Feature } from "../signals/signals";
 import type { FileScan, ScanResults } from "../scanner/contentScan";
 import type { Snapshot } from "../ui/snapshot";
+import type { GridLayout } from "../layout/types";
+import type { FileCategory } from "../model/fileType";
+import type { OutlineSymbol } from "../outline/outline";
 
 export type Req = { id: number } & (
   | { type: "loadGithub"; input: string }
@@ -15,6 +18,13 @@ export type Req = { id: number } & (
   | { type: "loadLocal"; entries: RawEntry[]; files: [string, File][]; rootName: string }
   | { type: "generate"; seed: string; options?: Partial<GenOptions> }
   | { type: "roomInterior"; roomId: string }
+  // The explorer's grid of folder cards (spec-explorer.md section 7). `collapsedNames` = folders shown as
+  // one sealed card (default list when omitted); later requests (paths, fileDetails) follow the same list.
+  | { type: "layout"; collapsedNames?: readonly string[] }
+  // The direct files of a card's folders (every folder of a compacted chain), with category and tag.
+  | { type: "folderFiles"; cardId: string }
+  // One file's text, line and TODO scan, and symbol outline, for the details panel.
+  | { type: "fileDetails"; path: string }
   | { type: "fileChamber"; path: string }
   // Every searchable file and folder path (for the fuzzy search overlay).
   | { type: "paths" }
@@ -59,6 +69,19 @@ export type LoadSummary = {
   source: import("../core/types").SourceRef;
 };
 export type GenerateData = Dungeon;
+export type LayoutData = GridLayout;
+export type FolderFile = FileNode & { category: FileCategory; tag: string };
+/** Sorted by path. A collapsed folder lists nothing (`collapsed` says why). */
+export type FolderFilesData = { files: FolderFile[]; collapsed: boolean };
+export type FileDetailsData = {
+  text: string;
+  scan: FileScan;
+  symbols: OutlineSymbol[];
+  /** True when the file is binary: no text and no symbols. */
+  binary?: boolean;
+  /** True in a snapshot made without file contents: no text; lines and TODOs come from the saved scan. */
+  unavailable?: boolean;
+};
 export type RoomInteriorData = { interior: RoomInterior; files: FileNode[] };
 /** Sorted (comparePaths). Nothing inside a labyrinth folder, but the labyrinth folder itself is listed. */
 export type PathsData = { files: string[]; dirs: string[] };

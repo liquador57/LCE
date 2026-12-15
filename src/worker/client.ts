@@ -12,6 +12,9 @@ import type { RawEntry } from "../core/types";
 import type {
   FeaturesData,
   FileChamberData,
+  FileDetailsData,
+  FolderFilesData,
+  LayoutData,
   LoadSummary,
   PathsData,
   ProgressStage,
@@ -183,6 +186,21 @@ export class WorkerClient {
     return this.call<Dungeon>(
       options ? { type: "generate", seed, options } : { type: "generate", seed },
     ).promise;
+  }
+
+  /** The explorer's grid of folder cards. */
+  layout(collapsedNames?: readonly string[]): Promise<LayoutData> {
+    return this.call<LayoutData>(
+      collapsedNames ? { type: "layout", collapsedNames } : { type: "layout" },
+    ).promise;
+  }
+
+  folderFiles(cardId: string): Promise<FolderFilesData> {
+    return this.call<FolderFilesData>({ type: "folderFiles", cardId }).promise;
+  }
+
+  fileDetails(path: string): Promise<FileDetailsData> {
+    return this.call<FileDetailsData>({ type: "fileDetails", path }).promise;
   }
 
   roomInterior(roomId: string): Promise<RoomInteriorData> {

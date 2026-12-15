@@ -22,9 +22,19 @@ import { comparePaths } from "../core/paths";
 import { DEFAULT_LABYRINTHS, isInLabyrinth } from "../core/labyrinths";
 import { ownGet, pathRecord } from "../core/records";
 import { computeFeatures, roomNotes } from "../signals/signals";
+import { layoutFromFolders } from "../layout/build";
+import type { GridLayout } from "../layout/types";
+import { categorize, extTag } from "../model/fileType";
+import {
+  DEFAULT_COLLAPSED,
+  buildFolderTree as buildModelFolders,
+  type FolderNode as ModelFolder,
+} from "../model/folders";
 import type {
   FeaturesData,
   FileChamberData,
+  FileDetailsData,
+  FolderFilesData,
   LoadSummary,
   PathsData,
   Req,
@@ -56,6 +66,12 @@ export type WorkerState = {
   /** Folder tree of the current dungeon, by folder path (filled by `generate`). */
   folders: Map<string, FolderNode>;
   dungeon: Dungeon | null;
+  /** The explorer's layout (filled by `layout`). */
+  layout: GridLayout | null;
+  /** Card id -> the folders merged into that card (filled by `layout`). */
+  cardFolders: Map<string, string[]>;
+  /** The explorer's folder tree, by path (filled by `layout`). */
+  modelFolders: Map<string, ModelFolder>;
   /** The labyrinth names the current dungeon was generated with (they decide what search may show). */
   labyrinthNames: readonly string[];
   scan: ScanResults;
@@ -82,6 +98,9 @@ export function createState(): WorkerState {
     nodes: new Map(),
     folders: new Map(),
     dungeon: null,
+    layout: null,
+    cardFolders: new Map(),
+    modelFolders: new Map(),
     labyrinthNames: DEFAULT_LABYRINTHS,
     scan: pathRecord(),
     textCache: new Map(),
@@ -125,6 +144,9 @@ function setSource(state: WorkerState, tree: FileTree, localFiles: LocalFiles | 
   state.nodes = new Map(tree.nodes.filter((n) => n.type !== "dir").map((n) => [n.path, n]));
   state.folders = new Map();
   state.dungeon = null;
+  state.layout = null;
+  state.cardFolders = new Map();
+  state.modelFolders = new Map();
   state.labyrinthNames = DEFAULT_LABYRINTHS;
   state.scan = pathRecord();
   state.textCache.clear();
@@ -421,6 +443,73 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
       return dungeon;
     }
 
+    case "layout": {
+      if (!state.tree) throw new HandlerError("no_source", "Load a repository or folder first.");
+      ctx.post({ id: req.id, type: "progress", stage: "build" });
+      const names = req.collapsedNames ?? DEFAULT_COLLAPSED;
+      const src = state.tree.source;
+      const folders = buildModelFolders(
+        state.tree,
+        names,
+        src.kind === "github" ? src.repo : src.name,
+      );
+      const layout = layoutFromFolders(folders);
+      const index = new Map<string, ModelFolder>();
+      const stack = [folders];
+      while (stack.length > 0) {
+        const f = stack.pop() as ModelFolder;
+        index.set(f.path, f);
+        for (const c of f.children) stack.push(c);
+      }
+      state.layout = layout;
+      state.modelFolders = index;
+      state.cardFolders = new Map(layout.cards.map((c) => [c.id, c.folders]));
+      state.labyrinthNames = names; // the same sealing rule for paths and file contents
+      return layout;
+    }
+
+    case "folderFiles": {
+      const folders = state.cardFolders.get(req.cardId);
+      if (!folders) throw new HandlerError("not_found", `No such folder: ${req.cardId}`);
+      const collapsed = folders.some((p) => state.modelFolders.get(p)?.collapsed === true);
+      const files = collapsed
+        ? []
+        : folders
+            .flatMap((p) => state.modelFolders.get(p)?.files ?? [])
+            .map((f) => ({ ...f, category: categorize(f.path, f.ext), tag: extTag(f.path, f.ext) }))
+            .sort((a, b) => comparePaths(a.path, b.path));
+      const data: FolderFilesData = { files, collapsed };
+      return data;
+    }
+
+    case "fileDetails": {
+      // Collapsed folders are sealed: their files are never opened.
+      if (isInLabyrinth(req.path, state.labyrinthNames))
+        throw new HandlerError("not_found", `Sealed: ${req.path}`);
+      const { text, binary, unavailable } = await readText(req.id, req.path, ctx);
+      if (unavailable) {
+        const scan = ownGet(state.scan, req.path) ?? { lines: 0, todos: [] };
+        const data: FileDetailsData = { text: "", scan, symbols: [], unavailable: true };
+        return data;
+      }
+      if (binary) {
+        const data: FileDetailsData = {
+          text: "",
+          scan: { lines: 0, todos: [] },
+          symbols: [],
+          binary: true,
+        };
+        return data;
+      }
+      const ext = state.nodes.get(req.path)?.ext ?? "";
+      const data: FileDetailsData = {
+        text,
+        scan: scanText(text),
+        symbols: extractSymbols(text, langFromExt(ext), ext),
+      };
+      return data;
+    }
+
     case "roomInterior": {
       const dungeon = state.dungeon;
       const room = dungeon?.rooms.find((r) => r.id === req.roomId);
@@ -480,8 +569,8 @@ async function dispatch(req: Req, ctx: Ctx): Promise<unknown> {
     }
 
     case "paths": {
-      if (!state.tree || !state.dungeon)
-        throw new HandlerError("no_source", "Generate a dungeon first.");
+      if (!state.tree || (!state.dungeon && !state.layout))
+        throw new HandlerError("no_source", "Build the layout first.");
       // A labyrinth is sealed: its folder is searchable, what is inside it is not. This goes by the folder
       // names the dungeon was generated with, not by room kind: capRooms can merge a labyrinth into another
       // room (small `rooms=`), and its contents must stay hidden then too.
